@@ -1,0 +1,6 @@
+[Unit]
+Description=RACHEL shop (web + generation worker) resource slice: keeps n8n/Postgres/ACA safe
+
+[Slice]
+MemoryMax=1900M
+CPUQuota=175%

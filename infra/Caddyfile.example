@@ -1,0 +1,8 @@
+sahira.example.com {
+	# --- sahira (self-serve) BEGIN ---
+	@shop path /mulai /mulai/* /api/shop/* /order/* /dl/*
+	handle @shop {
+		reverse_proxy 127.0.0.1:8105
+	}
+	# --- sahira (self-serve) END ---
+}

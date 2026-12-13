@@ -1,0 +1,30 @@
+{
+  "name": "remotion-render-server",
+  "version": "1.0.0",
+  "description": "Remotion image/video render server for n8n automation pipelines",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "studio": "remotion studio src/index.jsx",
+    "build": "remotion bundle src/index.jsx"
+  },
+  "dependencies": {
+    "@remotion/bundler": "^4.0.0",
+    "@remotion/cli": "^4.0.0",
+    "@remotion/google-fonts": "^4.0.536",
+    "@remotion/lambda": "^4.0.536",
+    "@remotion/paths": "^4.0.536",
+    "@remotion/renderer": "^4.0.0",
+    "@remotion/shapes": "^4.0.536",
+    "@remotion/transitions": "^4.0.536",
+    "better-sqlite3": "^12.11.1",
+    "cors": "^2.8.5",
+    "dotenv": "^18.0.4",
+    "express": "^4.21.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "remotion": "^4.0.536",
+    "uuid": "^10.0.0"
+  }
+}

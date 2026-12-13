@@ -1,0 +1,123 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>Order status — Rachel</title><style>/*CSS*/</style><link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" type="image/png" sizes="32x32" href="/mulai/static/favicon-32.png?v=1"><link rel="icon" type="image/png" sizes="192x192" href="/mulai/static/icon-192.png?v=1"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="theme-color" content="#0A1020"></head><body><div class="wrap">
+<nav><a class="logo" href="/" aria-label="Sahira home"><img class="logo-wm" src="/mulai/static/sahira-wordmark.png?v=1" alt="Sahira" width="106" height="38"></a><span class="muted" id="oid"></span></nav>
+<span class="eyebrow" id="eb">Order</span>
+<h1 id="h">Loading…</h1>
+<p class="lead" id="sub"></p>
+<div class="card" id="pay" hidden>
+  <h2 class="center" id="paytitle">Pay with card</h2>
+  <p class="center" style="font-family:'Bricolage Grotesque',sans-serif;font-weight:800;font-size:1.8em;color:var(--pink-deep)" id="amt"></p>
+  <p class="center" id="checkout" hidden><a class="btn primary" id="checkoutlink" target="_blank" rel="noopener">Continue to secure checkout</a></p>
+  <p class="center muted" id="paynote">Open the secure checkout to pay by card (Visa, Mastercard, Amex, Apple Pay, Google Pay). This page continues automatically once payment is received.</p>
+  <p class="center muted" id="exp"></p>
+  <div id="mock" hidden style="margin-top:14px"><div class="ok" style="background:#fff8e6;border-color:#e8b84b;color:#6b4a00">SANDBOX mode: no money is charged.</div>
+  <button class="btn secondary" id="mockbtn" style="margin-top:12px">Simulate payment (sandbox)</button></div>
+</div>
+<div class="card" id="gen" hidden>
+  <h2><span class="spin"></span> <span id="gstep">Getting ready…</span></h2>
+  <div class="bar"><i id="gbar"></i></div><p class="muted" id="gnote"></p>
+  <ul class="items" id="gitems"></ul>
+  <p class="muted" style="margin-top:8px">Finished items can be downloaded from this list right away. You can close this page; save its link to come back. Videos render one at a time.</p>
+</div>
+<div class="card" id="done" hidden>
+  <h2>🎉 Your content is ready!</h2>
+  <p class="lead" id="dsub"></p>
+  <a class="btn primary" id="dl" href="#">Download all (ZIP)</a>
+  <ul class="items" id="ditems"></ul>
+  <p class="muted center" style="margin-top:10px" id="dexp"></p>
+  <p class="muted center" id="dmail"></p>
+</div>
+<div class="card" id="sched" hidden>
+  <span class="eyebrow">Plug into your scheduler</span>
+  <h2>Ready-to-post CSVs</h2>
+  <p class="muted" id="sched_sum"></p>
+  <label for="sched_start">First post date (one content item per day)</label>
+  <input type="date" id="sched_start">
+  <div class="sched-btns">
+    <a class="btn primary" id="dl_metricool" download>Metricool CSV</a>
+    <a class="btn" id="dl_buffer" download>Buffer CSVs (.zip)</a>
+    <a class="btn" id="dl_generic" download>Generic CSV</a>
+  </div>
+  <p class="hint" id="sched_notes"></p>
+  <p class="muted">Or send every finished order to your own tools automatically: <a href="/akun#webhook">set up a webhook</a> · <a href="/automation">How it works</a></p>
+</div>
+<div class="card upsell" id="autopost" hidden>
+  <span class="eyebrow" id="ueb"></span>
+  <h2 id="uh"></h2>
+  <p class="lead" id="ub"></p>
+  <p class="uprice" id="up"></p>
+  <p class="muted" id="ut"></p>
+  <form id="uf"><input type="email" id="ue" placeholder="Email (leave empty = this order's email)" autocomplete="email">
+  <button class="btn primary" id="ubtn" type="submit"></button></form>
+  <div class="ok" id="uok" hidden></div><p class="err" id="uerr" hidden></p>
+</div>
+<div class="card" id="bad" hidden><h2 id="bh"></h2><p class="lead" id="bp"></p>
+  <a id="source-login" class="btn secondary" href="/login" hidden>Sign in with your order email</a>
+  <form id="sourcefix" hidden><label for="newsource">A business link that opens</label>
+    <input id="newsource" type="text" inputmode="url" placeholder="@yourshop or https://yourshop.com" required maxlength="300">
+    <p class="hint">Fixing the link does not need a second payment.</p>
+    <button id="fixbtn" class="btn primary" type="submit" style="margin-top:12px">Fix the link and continue the order</button>
+    <div id="fixerr"></div></form>
+  <a id="neworder" class="btn secondary" href="/">Start a new order</a></div>
+  <p id="paid-help" class="muted center" hidden>Your order is already paid. Do not pay a second time. <a id="support-link" href="mailto:support@example.com">Email us for help</a>; the order ID is filled in automatically.</p>
+<p class="muted center" style="margin-top:14px">Save this page link. You can also <a href="/login">sign in with your order email</a> to find this order again.</p>
+<footer>Rachel · sahira.pethalvoid.com · Your order ID is in this page link · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> · <a href="/refund">Refunds</a> · <a id="footer-support-link" href="mailto:support@example.com">support@example.com</a></footer>
+</div>
+<script>
+const $=s=>document.querySelector(s);const id=location.pathname.split('/').pop();$('#oid').textContent=id;
+const supportUrl='mailto:support@example.com?subject='+encodeURIComponent('Help with Rachel order '+id)+'&body='+encodeURIComponent('Hi Rachel, I need help with order '+id+'. The problem: ');
+$('#support-link').href=supportUrl;$('#footer-support-link').href=supportUrl;
+const esc=s=>String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function items(d,sel){if(!d.items)return;const L={pending:'waiting',running:'in progress',done:'done',failed:'failed'};
+ $(sel).innerHTML=d.items.map(x=>`<li><span>${esc(x.label)}${x.funnel?' · '+x.funnel.toUpperCase():''}${x.title?'<br><span class="muted">'+esc(x.title)+'</span>':''}</span><span><span class="st ${x.status}">${x.kind=='short'&&x.status=='running'?'rendering':L[x.status]||x.status}</span>${(x.files||[]).map(f=>`<a href="${f.url}">${esc(f.name.endsWith('.pdf')?'PDF':f.name.endsWith('.mp4')?'MP4':f.name.endsWith('.zip')?'PNG':f.name.endsWith('.jpg')?'JPG':'Download')}</a>`).join('')}</span></li>`).join('')}
+function upsell(d){const u=d.upsell;if(!u){$('#autopost').hidden=true;return}$('#autopost').hidden=false;
+ if(!$('#uh').textContent){$('#ueb').textContent=u.eyebrow+' · '+u.name;$('#uh').textContent=u.headline;$('#ub').textContent=u.body;$('#up').textContent=u.price_label;$('#ut').textContent=u.terms;$('#ubtn').textContent=u.cta}
+ if(u.joined){$('#uf').hidden=true;$('#uok').hidden=false;$('#uok').textContent=u.thanks}}
+
+function initSched(){const box=$('#sched');if(!box||box.dataset.on)return;box.dataset.on=1;const st=$('#sched_start');
+ const t=new Date(Date.now()+864e5);st.value=t.toISOString().slice(0,10);
+ const base='/api/shop/order/'+encodeURIComponent(id)+'/export';
+ function paint(){const q='?start='+encodeURIComponent(st.value);$('#dl_metricool').href=base+'/metricool.csv'+q;$('#dl_buffer').href=base+'/buffer.zip'+q;$('#dl_generic').href=base+'/generic.csv'+q;
+  fetch(base+q).then(r=>r.json()).then(d=>{if(!d.ok){box.hidden=false;$('#sched_sum').textContent=d.error||'Exports are not available for this order.';['metricool','buffer','generic'].forEach(k=>$('#dl_'+k).hidden=true);return}
+   const s=d.summary;box.hidden=false;const pl=Object.entries(s.platforms).map(([k,v])=>v+' '+k).join(', ');
+   $('#sched_sum').textContent=s.posts+' posts ready ('+pl+'), '+s.first_date+(s.last_date!==s.first_date?' to '+s.last_date:'')+'. Media links stay valid for '+d.media_valid_days+' days.';
+   const nb=s.buffer_rows;$('#dl_buffer').hidden=!nb;
+   $('#sched_notes').innerHTML='Times are suggestions in <b>your scheduler\'s timezone</b>. Captions contain no links. '+(nb?'Buffer bulk upload takes text plus one image per post, so each carousel goes in with its cover slide'+(s.video_skipped_for_buffer?'; videos are not supported by Buffer CSV (use Metricool, the generic CSV or the webhook)':'')+'. Buffer Free queues 10 posts per channel.':'Buffer bulk upload does not support video, so this order has no Buffer file. Use the Metricool or generic CSV.')+' Metricool Free allows 20 planner posts a month, and no LinkedIn or X.'}).catch(()=>{})}
+ st.onchange=paint;paint()}
+function vis(k){['pay','gen','done','bad'].forEach(x=>$('#'+x).hidden=x!==k)}
+async function tick(){let d;try{d=await (await fetch('/api/shop/order/'+id)).json()}catch(e){return setTimeout(tick,5000)}
+ upsell(d);
+ window.__rl=d.lang;if(d.ok&&d.track_purchase&&window.fbq){try{const k='rachel_px_'+d.id;if(!localStorage.getItem(k)){fbq('track','Purchase',{value:d.value,currency:d.currency||'USD',content_type:'product'},{eventID:d.id});localStorage.setItem(k,'1')}}catch(e){}}
+ if(!d.ok){$('#h').textContent='Order not found';vis('bad');$('#bh').textContent='Invalid link';return}
+ $('#eb').textContent=d.package.name;
+ if(d.status=='pending_payment'){$('#h').textContent='Complete your payment';$('#sub').textContent=d.package.name+' for '+(d.business_name||'your business');$('#amt').textContent=d.amount_label;
+  $('#paytitle').textContent='Pay with card';$('#checkout').hidden=!d.checkout_url;if(d.checkout_url)$('#checkoutlink').href=d.checkout_url;
+  $('#paynote').textContent=d.checkout_url?'Open the secure checkout to pay by card (Visa, Mastercard, Amex, Apple Pay, Google Pay). This page continues automatically once payment is received.':'Checkout is not available for this order. Please start a new order.';
+  $('#mock').hidden=!d.mock;
+  const left=Math.max(0,Math.round((d.expires_at*1000-Date.now())/60000));$('#exp').textContent='Checkout link valid for about '+left+' more minutes.';vis('pay');return setTimeout(tick,4000)}
+ if(['paid','generating','waiting_budget'].includes(d.status)){$('#h').textContent=d.internal_demo?'Internal demo · no payment':d.paid_with_credits?'Paid with credits ✓':'Payment received ✓';$('#sub').textContent='Rachel is creating '+d.package.name+' for '+(d.business_name||'your business')+'.';
+  const p=d.progress||{};$('#gstep').textContent=d.status=='paid'?(d.queue_ahead?('Queue: '+d.queue_ahead+' orders ahead of you'):'In the queue…'):(d.status=='waiting_budget'?'Waiting for AI capacity, continues automatically':(p.step||'Creating your content'));
+  $('#gbar').style.width=(p.total?Math.round(100*p.done/p.total):5)+'%';$('#gnote').textContent=p.total>1?(p.done+' / '+p.total+' items done'):'';items(d,'#gitems');vis('gen');return setTimeout(tick,5000)}
+ if(d.status=='done'){$('#h').textContent=d.internal_demo?'Internal demo done!':'Done!';$('#sub').textContent='';vis('done');$('#dsub').textContent=d.package.name+' for '+(d.business_name||'your business')+' is ready to download.';items(d,'#ditems');initSched();
+  if(d.download){$('#dl').href=d.download.url;$('#dexp').textContent=(d.download.size_mb?d.download.size_mb+' MB · ':'')+'Link valid until '+d.download.expires_label;
+  $('#dmail').textContent=d.download.emailed?'This link was also sent to your email.':'Downloads are on this page. You can also sign in with your order email to find them again.';if(d.download.expired){$('#dl').removeAttribute('href');$('#dl').textContent='Link expired'}}return}
+ vis('bad');$('#paid-help').hidden=d.status!='failed';
+ if(d.status=='expired'){$('#h').textContent='Checkout expired';$('#bh').textContent='Payment time expired';$('#bp').textContent='No payment came in. Start a new order to get a new checkout link.'}
+ else{$('#h').textContent='Something went wrong';$('#bh').textContent='Content could not be created';$('#bp').textContent=d.error||'';
+  $('#source-login').hidden=!d.source_recovery_available||d.can_correct_source;
+  $('#sourcefix').hidden=!d.can_correct_source;
+  $('#neworder').hidden=true}}
+$('#sourcefix').onsubmit=async e=>{e.preventDefault();$('#fixerr').innerHTML='';$('#fixbtn').disabled=true;
+ try{const r=await fetch('/api/shop/order/'+id+'/correct-source',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:$('#newsource').value})});const d=await r.json();
+ if(!d.ok){$('#fixerr').innerHTML='<div class="err">'+esc(d.error||'The link could not be updated.')+'</div>';$('#fixbtn').disabled=false;return}
+ tick()
+ }catch(_){$('#fixerr').innerHTML='<div class="err">Connection problem. Please try again.</div>';$('#fixbtn').disabled=false}};
+$('#mockbtn').onclick=async()=>{$('#mockbtn').disabled=true;await fetch('/api/shop/order/'+id+'/mock-pay',{method:'POST'});tick()};
+$('#uf').onsubmit=async e=>{e.preventDefault();$('#ubtn').disabled=true;$('#uerr').hidden=true;
+ try{const r=await (await fetch('/api/shop/waitlist',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({order_id:id,email:$('#ue').value.trim()})})).json();
+ if(r.ok){$('#uf').hidden=true;$('#uok').hidden=false;$('#uok').textContent=r.message}else{$('#uerr').hidden=false;$('#uerr').textContent=r.error;$('#ubtn').disabled=false}}catch(_){$('#uerr').hidden=false;$('#uerr').textContent='Could not connect, please try again.';$('#ubtn').disabled=false}};
+tick();
+</script><!--autopost-interest-->
+<section id="apx" class="autos autos-mini" hidden><span class="eyebrow">Plug it into your tools</span>
+<p>Want this posted on a schedule? Use the CSV buttons above, or send every finished order to your own Make / n8n / Zapier flow with a <a href="/akun#webhook">webhook</a>. Sahira never posts for you. <a href="/automation">How it works</a></p></section>
+<script>setInterval(function(){var x=document.getElementById('apx'),d=document.getElementById('done');if(x&&x.hidden&&d&&!d.hidden)x.hidden=false},1000)</script></body></html>

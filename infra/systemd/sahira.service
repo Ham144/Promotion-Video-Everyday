@@ -1,0 +1,18 @@
+[Unit]
+Description=Sahira web app (127.0.0.1:8105)
+After=network-online.target
+
+[Service]
+User=sahira
+WorkingDirectory=/opt/sahira/app
+Environment=SHOP_ENV_FILE=/opt/sahira/app/shop.env
+ExecStart=/opt/sahira/app/venv/bin/python app.py
+Restart=always
+RestartSec=3
+Slice=rachel-shop.slice
+MemoryMax=400M
+CPUQuota=60%
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

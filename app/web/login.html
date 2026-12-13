@@ -1,0 +1,15 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sign in — Rachel</title><meta name="robots" content="noindex"><style>/*CSS*/</style><link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" type="image/png" sizes="32x32" href="/mulai/static/favicon-32.png?v=1"><link rel="icon" type="image/png" sizes="192x192" href="/mulai/static/icon-192.png?v=1"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="theme-color" content="#0A1020"></head><body><div class="wrap">
+<nav><a class="logo" href="/" aria-label="Sahira home"><img class="logo-wm" src="/mulai/static/sahira-wordmark.png?v=1" alt="Sahira" width="106" height="38"></a><a class="muted" href="/">Create content</a></nav>
+<span class="eyebrow">Rachel account</span><h1>Sign in with <span class="hl">email</span></h1>
+<p class="lead">We send you a six-digit code. No password to remember.</p>
+<div class="card" id="unavailable" hidden><h2>Sign-in is not available yet</h2><p class="muted">One-time orders stay available through the status/download link you got after checkout.</p></div>
+<div class="card" id="form"><label for="email">Email</label><input id="email" type="email" inputmode="email" autocomplete="email" placeholder="you@email.com"><button class="btn primary" id="request" style="margin-top:16px">Send sign-in code</button><div id="msg"></div><div id="verify" hidden style="margin-top:22px"><label for="code">Six-digit code</label><input id="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456"><button class="btn primary" id="submit" style="margin-top:16px">Sign in</button></div></div>
+</div><script>
+const $=s=>document.querySelector(s);const message=t=>$('#msg').innerHTML=t?'<div class="err">'+String(t).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))+'</div>':'';
+async function call(path,body){const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});return r.json()}
+const next=(n=>['/akun','/mulai/credits'].includes(n)?n:'/akun')(new URLSearchParams(location.search).get('next'));
+async function init(){const d=await (await fetch('/api/shop/auth/status')).json();if(!d.login_enabled){$('#unavailable').hidden=false;$('#form').hidden=true}else if(d.account){location.href=next}}
+$('#request').onclick=async()=>{message('');$('#request').disabled=true;const d=await call('/api/shop/auth/request',{email:$('#email').value});$('#request').disabled=false;if(!d.ok){message(d.error);return}$('#verify').hidden=false;$('#code').focus()};
+$('#submit').onclick=async()=>{message('');$('#submit').disabled=true;const d=await call('/api/shop/auth/verify',{email:$('#email').value,code:$('#code').value});$('#submit').disabled=false;if(!d.ok){message(d.error);return}location.href=next};init();
+</script></body></html>

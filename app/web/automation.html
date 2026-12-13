@@ -1,0 +1,94 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Plug Sahira into your scheduler: CSV, webhook and n8n template</title>
+<meta name="description" content="Sahira never posts for you. Download bulk-upload CSVs for Buffer and Metricool, send finished orders to your own webhook (Zapier, Make, n8n), or import the free n8n template.">
+<link rel="canonical" href="https://sahira.pethalvoid.com/automation"><meta name="robots" content="index,follow">
+<style>/*CSS*/
+.guide{max-width:860px}.guide h1{margin:6px 0 10px}.guide h2{margin:0 0 10px}.guide h3{margin:18px 0 6px;font-size:1.25rem}.guide ol,.guide ul{margin:8px 0 12px 1.3em}.guide li{margin:5px 0}
+.guide pre{overflow:auto;padding:14px 16px;border-radius:12px;font-size:.8rem;line-height:1.5;margin:10px 0}.guide code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.88em}
+.guide table{width:100%;border-collapse:collapse;font-size:.88rem;margin:10px 0}.guide th,.guide td{text-align:left;padding:8px 10px;vertical-align:top}
+.tl{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:16px 0}@media(max-width:760px){.tl{grid-template-columns:1fr}}
+.tl a{display:block;text-decoration:none;padding:16px;border-radius:16px}.tl small{letter-spacing:.14em;font-weight:600}.tl b{display:block;margin:4px 0 4px}
+.dlrow{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}.dlrow .btn{width:auto}
+</style><link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" type="image/png" sizes="32x32" href="/mulai/static/favicon-32.png?v=1"><link rel="icon" type="image/png" sizes="192x192" href="/mulai/static/icon-192.png?v=1"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="theme-color" content="#0A1020"><meta property="og:type" content="website"><meta property="og:title" content="Plug Sahira into the scheduler you already use"><meta property="og:image" content="https://sahira.pethalvoid.com/og.png"></head><body><div class="wrap shop guide">
+<nav><a class="logo" href="/" aria-label="Sahira home"><img class="logo-wm" src="/mulai/static/sahira-wordmark.png?v=1" alt="Sahira" width="106" height="38"></a><span><a href="/mulai/credits">Credits</a> · <a href="/login?next=/akun">My orders</a></span></nav>
+<span class="eyebrow">Automation without us posting</span>
+<h1>Plug Sahira into the tools you already use</h1>
+<p class="lead">Sahira creates the videos, carousels and a caption for every platform. <b>It never posts to your social accounts and never stores your social logins or tokens.</b> Instead it hands the finished content to the scheduler you already use. All three options below are included with every order, at no extra charge.</p>
+<div class="tl">
+<a class="card" href="#csv"><small>OPTION 1</small><b>CSV to Buffer or Metricool</b>Download from any finished order. Free plans work, within their limits.</a>
+<a class="card" href="#webhook"><small>OPTION 2</small><b>Webhook to Zapier, Make or n8n</b>Every finished order is sent to your URL, signed.</a>
+<a class="card" href="#n8n"><small>OPTION 3</small><b>Free n8n template</b>Import a ready workflow and add your own credentials.</a>
+</div>
+
+<section class="card" id="csv"><h2>1. CSV for Buffer or Metricool</h2>
+<p>Open a finished order (or <a href="/akun">your account</a> for several orders at once) and use <b>Ready-to-post CSVs</b>. Pick the first post date; Sahira spreads the content one item per day and suggests a posting time per platform (LinkedIn 09:00, X 10:30, Facebook 12:00, YouTube 17:00, Instagram 18:00, TikTok 19:00, in your scheduler's timezone). Captions contain no links. Media links are public, direct file links (MP4, PNG, PDF) and stay valid for 30 days after you export.</p>
+<h3>Buffer (.zip with one CSV per channel)</h3>
+<p>Columns: <code>Text, Image URL, Tags, Posting Time</code> (time as <code>YYYY-MM-DD HH:mm</code>). In Buffer: Publish, choose the channel, gear icon, General, Bulk Upload, Upload File.</p>
+<ul><li><b>Buffer's CSV supports text plus one image per post only.</b> Videos, multi-image carousels, PDFs and first comments are not supported by Buffer bulk upload, and YouTube is not supported at all. Each Sahira carousel goes in with its cover slide (slide 1); video orders have no Buffer file. Use Metricool, the generic CSV or the webhook for videos and full carousels.</li>
+<li>Buffer Free: up to 10 posts per channel per upload, limited by free queue slots (10 scheduled posts per channel, 3 channels). Rows beyond the limit are skipped by Buffer without an error.</li></ul>
+<h3>Metricool CSV</h3>
+<p>Uses Metricool's planner-import fields (<code>Text, Date, Time, Draft, Facebook, Twitter/X, LinkedIn, Instagram, TikTok, YouTube, Picture Url 1-10, Alt text picture 1-10, Document title, Instagram Post Type, YouTube Video Title, Facebook Post Type, First Comment Text</code> and the rest of the template, left blank when unused). One row per platform. In Metricool: Calendar, Import CSV, then choose the same date format (<code>YYYY-MM-DD</code>) and time format (<code>HH:MM:SS</code>) the file uses. Videos become Reels, Shorts, Facebook Reels and TikTok videos; the LinkedIn carousel is the PDF with a document title.</p>
+<ul><li>Metricool Free: 1 brand and up to 20 posts per month in the planner, and it does not include LinkedIn or X. Metricool recommends up to 50 posts per file.</li>
+<li>TikTok privacy and music settings are left empty so you choose them in Metricool.</li></ul>
+<h3>Generic CSV</h3>
+<p>For spreadsheets, Make/Zapier "CSV" flows or any other scheduler. Columns: <code>date, time, platform, caption, media_urls, media_type, alt_text, first_comment, title</code>. <code>media_urls</code> holds several links separated by <code>|</code> (carousel slides in order). <code>media_type</code> is <code>video</code>, <code>carousel</code>, <code>image</code> or <code>pdf</code>. The <code>first_comment</code> column is empty: write your own. <code>title</code> is used for YouTube.</p>
+</section>
+
+<section class="card" id="webhook"><h2>2. Webhook to Zapier, Make or n8n</h2>
+<ol><li>Sign in and open <a href="/akun#webhook">Account, Webhook</a>.</li>
+<li>Paste your webhook URL (https only; private or internal addresses are blocked) and click Save. Sahira generates a signing secret for you.</li>
+<li>Click <b>Send test</b>. Your tool should receive a <code>webhook.test</code> event.</li>
+<li>From now on, each finished order is POSTed to your URL with the content pack. If your endpoint fails, Sahira retries 3 times (after 10 s, 1 min and 5 min) and logs every attempt in your account. A webhook problem never delays your downloads.</li></ol>
+<h3>Payload</h3>
+<pre>{
+  "event": "order.completed", "version": 1,
+  "order_id": "RCH-261211-ABCDEFGH", "brand": "Your Business", "source": "sahira",
+  "created_at": "2026-12-12T03:00:00Z", "media_valid_until": "2027-01-11T03:00:00Z",
+  "items": [
+    { "item_index": 0, "item_type": "short", "platform": "instagram",
+      "caption": "Hook line...\n\n#tag1 #tag2", "title": "",
+      "media_type": "video", "media_urls": ["https://sahira.pethalvoid.com/mulai/m/.../video/video01_tofu.mp4"],
+      "alt_text": "Video title", "first_comment": "",
+      "suggested_schedule": { "date": "2026-12-13", "time": "18:00" } }
+  ]
+}</pre>
+<p>Headers: <code>X-Sahira-Event</code>, <code>X-Sahira-Delivery</code>, <code>X-Sahira-Timestamp</code> (unix seconds) and <code>X-Sahira-Signature: sha256=&lt;hex&gt;</code>, the HMAC-SHA256 of <code>timestamp + "." + raw request body</code> using your signing secret. Verify it on the raw bytes and reject requests older than 10 minutes.</p>
+<h3>Verify (Node.js)</h3>
+<pre>const crypto = require('crypto');
+function verify(rawBody, headers, secret) {
+  const ts = headers['x-sahira-timestamp'];
+  const sig = (headers['x-sahira-signature'] || '').replace('sha256=', '');
+  const expected = crypto.createHmac('sha256', secret).update(ts + '.' + rawBody).digest('hex');
+  return sig.length === expected.length
+    &amp;&amp; crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))
+    &amp;&amp; Math.abs(Date.now() / 1000 - Number(ts)) &lt; 600;
+}</pre>
+<h3>Verify (Python)</h3>
+<pre>import hmac, hashlib, time
+def verify(raw_body: bytes, headers, secret: str) -> bool:
+    ts = headers['X-Sahira-Timestamp']
+    sig = headers['X-Sahira-Signature'].removeprefix('sha256=')
+    expected = hmac.new(secret.encode(), ts.encode() + b'.' + raw_body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(sig, expected) and abs(time.time() - int(ts)) &lt; 600</pre>
+<h3>Which tool?</h3>
+<ul><li><b>Make:</b> the free plan includes the Custom webhook module.</li><li><b>n8n:</b> free if you self-host; n8n Cloud has its own plans. See option 3.</li><li><b>Zapier:</b> "Webhooks by Zapier" is a premium app and needs a paid Zapier plan.</li></ul>
+<p class="hint">Anyone who has your webhook URL can send fake requests, which is why every request is signed. Check the signature before you post anything.</p>
+</section>
+
+<section class="card" id="n8n"><h2>3. Free n8n template</h2>
+<p>A ready workflow: <b>Webhook</b> (raw body on), then a <b>Code node that verifies the signature</b>, then <b>Split per post</b> and <b>Route by platform</b> into placeholder posting nodes for LinkedIn, X, Facebook Graph API, Instagram, YouTube, TikTok and a Buffer or other scheduler API. Every posting node is disabled and has no credentials; sticky notes explain each step. You connect your own accounts, so Sahira never sees them.</p>
+<div class="dlrow"><a class="btn primary" href="/mulai/static/sahira-n8n-template.json" download>Download sahira-n8n-template.json</a></div>
+<ol><li>In n8n: Workflows, Import from file, choose the JSON.</li><li>Open <b>Verify signature</b> and paste your signing secret.</li><li>Activate the workflow and copy the Webhook node's Production URL into <a href="/akun#webhook">your Sahira account</a>. Click Send test.</li><li>Enable one posting node, add your own credentials, and test it before enabling the others.</li></ol>
+<p class="hint">Platform APIs have their own rules and review processes (for example Instagram, YouTube and TikTok posting APIs need your own approved app). The CSV options are simpler if you only want scheduling.</p>
+</section>
+
+<section class="card" id="limits"><h2>Good to know</h2>
+<ul><li>Sahira does not publish, schedule or store social tokens. Suggested dates and times are only suggestions.</li>
+<li>Media links come from your order. The ZIP download is valid for 7 days; exporting or delivering to a webhook keeps the media links valid for 30 days. Schedule within that window.</li>
+<li>Captions are the ones Sahira generated for each platform, with no links (put your link in your bio). Check facts and prices before posting.</li>
+<li>Scheduler plans change. The limits above were checked on 12 Dec 2026; confirm them with the tool you use.</li></ul>
+<h3>Sources</h3>
+<ul class="src"><li><a href="https://support.buffer.com/articles/how-to-upload-posts-in-bulk-to-buffer-cTIhl4mv6H" rel="noopener">Buffer: How to upload posts in bulk</a></li><li><a href="https://support.buffer.com/articles/how-many-posts-can-i-schedule-in-advance-Kmy2IEecqm" rel="noopener">Buffer: How many posts can I schedule in advance?</a></li><li><a href="https://help.metricool.com/how-to-schedule-posts-in-batch-with-a-csv-file-in-metricool-3zwxj" rel="noopener">Metricool: Schedule posts in batch with a CSV file</a></li><li><a href="https://help.metricool.com/main-differences-between-free-and-paid-plans-bl0v9" rel="noopener">Metricool: Free vs paid plans</a></li><li><a href="https://help.zapier.com/hc/en-us/articles/8496083355661-How-to-get-started-with-Webhooks-by-Zapier" rel="noopener">Zapier: Webhooks by Zapier</a></li></ul>
+</section>
+<footer>{{BRAND}} · sahira.pethalvoid.com · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> · <a href="/refund">Refunds</a> · <a href="mailto:support@example.com">support@example.com</a></footer>
+</div></body></html>

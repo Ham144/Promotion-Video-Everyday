@@ -1,0 +1,25 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Langganan Auto-Post — Rachel</title><meta name="robots" content="noindex"><style>/*CSS*/</style><link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" type="image/png" sizes="32x32" href="/mulai/static/favicon-32.png?v=1"><link rel="icon" type="image/png" sizes="192x192" href="/mulai/static/icon-192.png?v=1"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="theme-color" content="#0A1020"></head><body><div class="wrap">
+<nav><a class="logo" href="/" aria-label="Sahira home"><img class="logo-wm" src="/mulai/static/sahira-wordmark.png?v=1" alt="Sahira" width="106" height="38"></a><a class="muted" href="/mulai">Buat konten</a></nav>
+<span class="eyebrow">Langganan bulanan</span><h1>Rachel <span class="hl">Auto-Post</span></h1>
+<p class="lead">Rachel membuat dan memposting konten ke akun sosial media bisnismu sesuai jadwal.</p>
+<div class="card"><h2>Cara bayarnya</h2><p class="muted">QRIS ditagih tiap bulan, bayar manual, tanpa potong otomatis. Tiap periode 30 hari kamu dapat QRIS baru; langganan aktif setelah dibayar. Tidak ada kontrak minimum: kalau tidak dibayar, langganan berhenti sendiri di akhir periode.</p></div>
+<div class="card" id="plans"><h2>Pilih paket</h2><div id="planlist" class="muted">Memuat…</div></div>
+<div class="card" id="form"><label for="email">Email akun</label><input id="email" type="email" inputmode="email" autocomplete="email" placeholder="kamu@email.com">
+<label for="biz" style="margin-top:14px">Link bisnis (website / Instagram / Google Maps)</label><input id="biz" type="url" inputmode="url" placeholder="https://instagram.com/bisniskamu">
+<button class="btn primary" id="go" style="margin-top:16px">Buat QRIS bulan pertama</button><div id="msg"></div></div>
+<div class="card" id="pay" hidden><h2>Scan QRIS untuk bulan pertama</h2><p class="muted" id="amt"></p><img id="qr" alt="QRIS" style="max-width:280px;width:100%;background:#fff;border-radius:12px;padding:8px"><p class="muted" id="st">Menunggu pembayaran…</p></div>
+</div><script>
+const $=s=>document.querySelector(s);const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const message=t=>$('#msg').innerHTML=t?'<div class="err">'+esc(t)+'</div>':'';const rp=n=>'Rp'+Number(n).toLocaleString('id-ID');
+let plan=null,timer=null;
+async function init(){const d=await (await fetch('/api/shop/langganan/plans')).json();if(!d.ok||!d.plans.length){$('#planlist').textContent='Paket belum tersedia.';$('#form').hidden=true;return}
+plan=d.default;$('#planlist').innerHTML=d.plans.map(p=>'<label style="display:block;margin:8px 0"><input type="radio" name="plan" value="'+esc(p.id)+'"'+(p.id===plan?' checked':'')+'> <b>'+esc(p.name)+'</b> — '+esc(rp(p.price_idr))+'/bulan</label>').join('');
+document.querySelectorAll('input[name=plan]').forEach(x=>x.onchange=()=>plan=x.value)}
+async function poll(ref){const d=await (await fetch('/api/shop/langganan/status/'+encodeURIComponent(ref))).json();if(!d.ok)return;
+if(d.charge_status==='paid'){$('#st').innerHTML='<b>Pembayaran diterima.</b> Langganan aktif sampai '+esc(new Date(d.period_end*1000).toLocaleDateString('id-ID'))+'.';clearInterval(timer)}
+else if(d.charge_status==='expired'){$('#st').textContent='QRIS kedaluwarsa. Muat ulang halaman untuk membuat QRIS baru.';clearInterval(timer)}}
+$('#go').onclick=async()=>{message('');$('#go').disabled=true;let d;try{d=await (await fetch('/api/shop/langganan/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:$('#email').value,business_url:$('#biz').value,plan_id:plan})})).json()}catch(e){d={ok:false,error:'Koneksi gagal, coba lagi.'}}
+$('#go').disabled=false;if(!d.ok){message(d.error);return}$('#form').hidden=true;$('#pay').hidden=false;$('#amt').textContent=rp(d.amount_idr)+' untuk 30 hari pertama. Bulan berikutnya kamu dapat QRIS baru.';
+$('#qr').src='/api/shop/langganan/qr/'+encodeURIComponent(d.reference)+'.svg';timer=setInterval(()=>poll(d.reference),5000)};init();
+</script></body></html>
