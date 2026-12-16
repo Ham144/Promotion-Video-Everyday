@@ -9,7 +9,7 @@ import json, os, re, time
 
 MOBILE = {'viewport': {'width': 390, 'height': 844}, 'device_scale_factor': 2, 'is_mobile': True, 'has_touch': True,
           'user_agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1'}
-DESKTOP = {'viewport': {'width': 1366, 'height': 854}, 'device_scale_factor': 1}
+DESKTOP = {'viewport': {'width': 1366, 'height': 854}, 'device_scale_factor': 2}  # 2x so focal zoom on 1080x1920 stays sharp
 MAX_FULL_H = {'mobile': 5200, 'desktop': 3600}   # css px; long pages are cut (the hero + first sections matter)
 IMG_JS = """() => {
   const out = []; const seen = new Set();
@@ -112,6 +112,19 @@ def _scroll_stitch(page, outdir, name, opts):
         return None
 
 
+def _desktop_sharp(meta):
+    """Cached desktop heroes from before 2x capture are too soft for a focal zoom."""
+    shots = [s for s in (meta.get('shots') or []) if s.get('device') == 'desktop' and s.get('kind') == 'hero']
+    if not shots:
+        return bool(meta.get('shots') or meta.get('error'))
+    try:
+        from PIL import Image
+        with Image.open(shots[0]['path']) as im:
+            return im.size[0] >= 2000
+    except Exception:
+        return False
+
+
 def capture(url, outdir, timeout_s=45):
     """Thread-safe entry: Playwright's sync API refuses to run inside a running asyncio loop -> use a worker thread then."""
     import asyncio
@@ -129,10 +142,12 @@ def _capture(url, outdir, timeout_s=45):
     meta_p = os.path.join(outdir, 'sitecap.json')
     if os.path.isfile(meta_p):
         try:
-            return json.load(open(meta_p))
+            cached = json.load(open(meta_p))
         except ValueError:
-            pass
-    res = {'url': url, 'shots': [], 'images': [], 'og_image': None, 'title': '', 'error': None, 'secs': None}
+            cached = None
+        if cached and _desktop_sharp(cached) and cached.get('scrolls'):
+            return cached
+    res = {'url': url, 'shots': [], 'images': [], 'og_image': None, 'title': '', 'error': None, 'secs': None, 'scrolls': True}
     t0 = time.monotonic()
     try:
         from playwright.sync_api import sync_playwright
@@ -153,9 +168,20 @@ def _capture(url, outdir, timeout_s=45):
                     try:
                         page.goto(url, wait_until='domcontentloaded', timeout=25000)
                         _settle(page)
+                        page.wait_for_timeout(1200)  # let a hero carousel finish its swipe before the first frame
                         hero = os.path.join(outdir, 'site_%s_hero.jpg' % name)
                         page.screenshot(path=hero, type='jpeg', quality=88)
                         res['shots'].append({'path': hero, 'kind': 'hero', 'device': name})
+                        if name == 'mobile':
+                            # Later beats need later real screens. A full-page stitch is too tall for a 9:16 crop.
+                            for step in range(1, 4):
+                                page.evaluate(SCROLL_TO_JS, step * opts['viewport']['height'])
+                                page.wait_for_timeout(350)
+                                shot = os.path.join(outdir, 'site_mobile_s%d.jpg' % step)
+                                page.screenshot(path=shot, type='jpeg', quality=88)
+                                res['shots'].append({'path': shot, 'kind': 'scroll', 'device': 'mobile', 'index': step})
+                            page.evaluate(SCROLL_TO_JS, 0)
+                            page.wait_for_timeout(200)
                         full = _scroll_stitch(page, outdir, name, opts)
                         if full:
                             res['shots'].append({'path': full, 'kind': 'full', 'device': name})

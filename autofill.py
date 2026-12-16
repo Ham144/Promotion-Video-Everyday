@@ -17,7 +17,7 @@ _BOT = None
 def _bot():
     global _BOT
     if _BOT is None:
-        path = os.environ.get('RACHEL_CONFIG_BOT', '/home/ubuntu/rachel-config-bot.py')
+        path = os.environ.get('RACHEL_CONFIG_BOT', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tools', 'rachel-config-bot.py'))
         spec = importlib.util.spec_from_file_location('rachel_cfg_bot_ro', path)
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
@@ -264,7 +264,7 @@ def detect_source_language(text):
 
 
 # 27 Nov 2026: v4 = profiles grounded in the site's CURRENT content (ground_profile); older cached profiles are re-scraped.
-AF_VERSION = 4
+AF_VERSION = 5
 _PHONE = re.compile(r'\+?\d[\d\s().-]{7,}\d')
 
 
@@ -289,6 +289,7 @@ def ground_profile(fields, ex):
                 nv = nv.replace(m.group(0), '')
         if not site_rp:
             nv = re.sub(r'\b(?:Rp|IDR)\s?(?=\d)', '$', nv, flags=re.I)
+        nv = re.sub(r'\s*\b(?:Rp|IDR)\s*(?:\.{2,}|…)', '', nv, flags=re.I)
         nv = re.sub(r'\s{2,}', ' ', nv).strip(' ,;:-')
         if k == 'cta_contact' and not re.search(r'\d|@|\.\w{2,}', nv):
             nv = ''  # only "Order via WhatsApp" left: no real contact

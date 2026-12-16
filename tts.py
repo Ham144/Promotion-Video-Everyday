@@ -2,7 +2,7 @@
 import ast, asyncio, json, os, re, subprocess, time, urllib.request, urllib.error
 import core
 
-RACHEL_MEDIA = os.environ.get('RACHEL_MEDIA_PY', '/home/ubuntu/rachel-media.py')
+RACHEL_MEDIA = os.environ.get('RACHEL_MEDIA_PY', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tools', 'rachel-media.py'))
 RENDERER_ENV = os.environ.get('RACHEL_RENDERER_ENV', '/home/ubuntu/pethalvoid/renderer.pethalvoid.com/.env')
 
 class TTSError(Exception):

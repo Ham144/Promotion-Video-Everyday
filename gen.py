@@ -46,7 +46,8 @@ def brief(p):
         L('cta_contact', 'CTA & contact', 200), L('handle', 'Instagram', 60), L('brand_colors', 'Brand colors', 160),
         L('visual_style', 'Visual style', 220), L('avoid', 'Avoid', 400),
         L('content_language', 'Output language', 20)] if x) + (('\n' + str(p['brand_brief_text'])[:1800]) if p.get('brand_brief_text') else '') + (
-        ('\n' + str(p['context_map_text'])[:3200]) if p.get('context_map_text') else '')
+        ('\n' + str(p['context_map_text'])[:3200]) if p.get('context_map_text') else '') + (
+        ('\n' + str(p['campaign_note'])[:2400]) if p.get('campaign_note') else '')
 
 
 def output_language(_profile=None):
@@ -309,6 +310,104 @@ def make_storyboard(preview_id, af, out_dir, script=None):
           'scenes': [{'visual': x['visual'], 'text': x['text'].replace('*', ''), 'vo': x['vo']} for x in items]}
     sb['text'] = '\n'.join('Scene %d: %s. Text: %s. VO: %s' % (x['scene'], x['visual'], x['text'].replace('*', ''), x['vo']) for x in items)
     return items, sb, (usage or {}).get('cost') or 0
+
+
+def _preview_slide(src, out_dir, n, fmt, headline):
+    im = design.add_watermark(Image.open(src).convert('RGB'))
+    name = 'preview-%d.jpg' % n
+    im.save(os.path.join(out_dir, name), 'JPEG', quality=88)
+    text = str(headline or fmt)[:90]
+    return {'scene': n, 'role': 'slide', 'format': fmt, 'headline': text,
+            'text': text, 'vo': '', 'visual': '', 'caption': '', 'hashtags': '', 'image': name}
+
+
+def make_image_preview(preview_id, af, out_dir, start=1):
+    """Watermarked preview slides for the image formats the visitor chose. Not a video storyboard."""
+    import carousel_v2
+    c = core.cfg()
+    p = force_english(af['profile'])
+    ctx = p.get('icp_context') or {}
+    fmts = list(ctx.get('output_formats') or [])
+    if not fmts:
+        fmts = ['carousel']
+    brand = str(p.get('business_name') or ctx.get('business_name') or '')[:30]
+    site = str(p.get('website') or '')[:44]
+    acc = accent_of(p, af.get('colors'), af.get('images') or [])
+    os.makedirs(out_dir, exist_ok=True)
+    items, cost, n = [], 0, start
+    uploads = uploaded_photos(af)
+    photo = uploads[0] if uploads else next((x for x in (af.get('images') or []) if x and os.path.isfile(x)), None)
+
+    if 'carousel' in fmts:
+        sys = strategy.carousel_brief_sys(ctx or None)
+        user = brief(p)
+        if ctx:
+            import icp as icp_mod
+            user += '\n' + icp_mod.context_note(ctx)
+        data, usage = core.llm(c['models']['preview_text'], [{'role': 'system', 'content': sys}, {'role': 'user', 'content': user}], 'preview', preview_id, max_tokens=1800, temperature=0.5)
+        data = strategy.scrub_obj(data if isinstance(data, dict) else {})
+        copy = {k: data.get(k) or {} for k in ('hook', 'fail', 'system', 'lesson')}
+        if not str((copy.get('hook') or {}).get('text') or '').strip():
+            raise RuntimeError('carousel preview empty')
+        tmp = os.path.join(out_dir, 'slides')
+        pngs, _pdf = carousel_v2.render(copy, acc, brand, tmp, photo, site)
+        labels = [
+            str((copy.get('hook') or {}).get('text') or 'Hook'),
+            str((copy.get('fail') or {}).get('heading') or 'The usual way'),
+            str((copy.get('system') or {}).get('heading') or 'How it works'),
+            str((copy.get('lesson') or {}).get('text') or 'Lesson'),
+        ]
+        for i, png in enumerate(pngs):
+            items.append(_preview_slide(png, out_dir, n, 'carousel', labels[i]))
+            n += 1
+        cost += (usage or {}).get('cost') or 0
+
+    if 'static' in fmts:
+        headline = str(ctx.get('main_offer') or ctx.get('description') or brand or 'Offer')[:90]
+        sub = str(ctx.get('target_audience') or ctx.get('description') or '')[:140]
+        path = os.path.join(out_dir, 'static-preview.png')
+        carousel_v2.render_static(headline, sub, brand, path, photo, acc, site)
+        items.append(_preview_slide(path, out_dir, n, 'static', headline))
+        n += 1
+
+    if 'review' in fmts:
+        quotes = _review_quotes(ctx.get('customer_reviews') or '')
+        if quotes:
+            paths = carousel_v2.render_review(quotes, brand, os.path.join(out_dir, 'review-preview'), acc)
+            for i, path in enumerate(paths):
+                items.append(_preview_slide(path, out_dir, n, 'review', quotes[i]))
+                n += 1
+        else:
+            path = os.path.join(out_dir, 'review-note.png')
+            carousel_v2.render_static('No review pasted', 'A review showcase is made only from reviews you supply. Sahira does not invent a review.', brand, path, None, acc, '')
+            items.append(_preview_slide(path, out_dir, n, 'review', 'No review pasted'))
+            n += 1
+
+    if 'screenshot' in fmts:
+        if uploads:
+            paths = carousel_v2.render_screenshots(uploads, brand, os.path.join(out_dir, 'shot-preview'), acc)
+            for path in paths:
+                items.append(_preview_slide(path, out_dir, n, 'screenshot', 'Uploaded screenshot'))
+                n += 1
+        else:
+            path = os.path.join(out_dir, 'shot-note.png')
+            carousel_v2.render_static('Screenshot not uploaded', 'A screenshot showcase uses the screenshots you upload. Sahira does not invent a product interface.', brand, path, None, acc, '')
+            items.append(_preview_slide(path, out_dir, n, 'screenshot', 'Screenshot not uploaded'))
+            n += 1
+
+    if {'copy', 'outreach'} & set(fmts):
+        kind = 'outreach' if 'outreach' in fmts and 'copy' not in fmts else 'copy'
+        headline = 'Outreach draft preview' if kind == 'outreach' else 'Copy preview'
+        body = 'Finished %s is written after payment, for %s. This slide is a watermarked placeholder, not the finished draft.' % (
+            'outreach' if kind == 'outreach' else 'copy', ctx.get('channel') or 'the channel you chose')
+        path = os.path.join(out_dir, 'copy-preview.png')
+        carousel_v2.render_static(headline, body, brand, path, None, acc, site)
+        items.append(_preview_slide(path, out_dir, n, kind, headline))
+        n += 1
+
+    if not items:
+        raise RuntimeError('image preview empty')
+    return items, cost
 
 # ------------------------------------------------------------------ PAID (builder: posters, carousel PDFs, shorts)
 def models_for(order):
@@ -846,6 +945,31 @@ def _v2_brief(order, m, kind, sys, user, ctx, ref):
     return strategy.scrub_obj(d), errs
 
 
+def _review_quotes(text):
+    raw = [x.strip(' -•\t') for x in re.split(r'[\n\r]+', str(text or '')) if x.strip()]
+    if len(raw) == 1:
+        raw = [x.strip() for x in re.split(r'(?<=[.!?])\s+', raw[0]) if x.strip()]
+    return [x[:280] for x in raw if len(x) >= 8][:3]
+
+
+def uploaded_photos(biz):
+    """Customer uploads only. Website images are not treated as product screenshots."""
+    script = biz.get('script') or {}
+    paths = [p for p in (script.get('photos') or []) if p and os.path.isfile(p)]
+    if not paths:
+        for src in biz.get('image_sources') or []:
+            path = (src or {}).get('path')
+            if (src or {}).get('label') == 'customer photo' and path and os.path.isfile(path) and path not in paths:
+                paths.append(path)
+    if not paths:
+        paths = [p for p in (biz.get('uploaded_photos') or []) if p and os.path.isfile(p)]
+    return paths[:3]
+
+
+def _screenshot_photos(biz):
+    return uploaded_photos(biz)
+
+
 def do_carousel_v2(order, biz, ctx, idx, n, topic, m):
     import carousel_v2
     oid = order['id']; ref = iref(oid, idx); p = biz['profile']
@@ -853,7 +977,7 @@ def do_carousel_v2(order, biz, ctx, idx, n, topic, m):
     if os.path.isfile(cp):
         d = json.load(open(cp))
     else:
-        d, errs = _v2_brief(order, m, 'carousel', strategy.carousel_brief_sys(), _v2_user(biz, topic, ctx), ctx, ref)
+        d, errs = _v2_brief(order, m, 'carousel', strategy.carousel_brief_sys(p.get('icp_context')), _v2_user(biz, topic, ctx), ctx, ref)
         bad_num = lambda t: not motion.number_verified(str(t), ctx['facts'])
         for k in ('fail', 'system'):  # unverified numbers left after the repair round: drop that line (keep >= 2)
             sec = d.get(k) or {}
@@ -879,18 +1003,63 @@ def do_carousel_v2(order, biz, ctx, idx, n, topic, m):
     cdir_rel = 'carousel/carousel%02d' % n
     cdir = os.path.join(ctx['pack'], cdir_rel)
     copy = {k: d.get(k) or {} for k in ('hook', 'fail', 'system', 'lesson')}
-    pngs, pdf = carousel_v2.render(copy, acc, str(p.get('business_name') or '')[:30], cdir, photo, _v2_site(biz))
-    files = [cdir_rel + '/' + os.path.basename(x) for x in pngs]
-    pdf_rel = 'carousel/carousel%02d.pdf' % n
-    zrel = 'carousel/carousel%02d_slides_png.zip' % n
-    with zipfile.ZipFile(os.path.join(ctx['pack'], zrel), 'w', zipfile.ZIP_STORED) as z:
-        for f in files:
-            z.write(os.path.join(ctx['pack'], f), os.path.basename(f))
+    icp_ctx = p.get('icp_context') or {}
+    fmts = icp_ctx.get('output_formats') or []
+    brand = str(p.get('business_name') or '')[:30]
+    site = _v2_site(biz)
+    files = []
+    pdf_rel = ''
+    zrel = ''
+    want_carousel = (not fmts) or ('carousel' in fmts)
+    if want_carousel:
+        pngs, pdf = carousel_v2.render(copy, acc, brand, cdir, photo, site, screenshot=False, review='')
+        files += [cdir_rel + '/' + os.path.basename(x) for x in pngs]
+        pdf_rel = 'carousel/carousel%02d.pdf' % n
+        zrel = 'carousel/carousel%02d_slides_png.zip' % n
+    else:
+        pngs = []
+    if 'static' in fmts:
+        os.makedirs(os.path.join(ctx['pack'], 'static'), exist_ok=True)
+        static_rel = 'static/ad%02d.png' % n
+        hook = str((copy.get('hook') or {}).get('text') or brand)
+        sub = str((copy.get('hook') or {}).get('sub') or (copy.get('lesson') or {}).get('cta') or '')
+        carousel_v2.render_static(hook, sub, brand, os.path.join(ctx['pack'], static_rel), photo, acc, site)
+        files.append(static_rel)
+    if 'review' in fmts:
+        quotes = _review_quotes(icp_ctx.get('customer_reviews') or '')
+        if not quotes:
+            raise QCStop('video_render_failed: qc_stop: review showcase needs real customer reviews')
+        rdir = os.path.join(ctx['pack'], 'review')
+        rpaths = carousel_v2.render_review(quotes, brand, rdir, acc)
+        files += ['review/' + os.path.basename(x) for x in rpaths]
+    if 'screenshot' in fmts:
+        shots = _screenshot_photos(biz)
+        if shots:
+            sdir = os.path.join(ctx['pack'], 'screenshot')
+            spaths = carousel_v2.render_screenshots(shots, brand, sdir, acc)
+            files += ['screenshot/' + os.path.basename(x) for x in spaths]
+        else:
+            os.makedirs(os.path.join(ctx['pack'], 'screenshot'), exist_ok=True)
+            note = 'screenshot/NEEDS_SCREENSHOT.txt'
+            open(os.path.join(ctx['pack'], note), 'w', encoding='utf-8').write(
+                'A screenshot showcase was requested, but no product screenshot was uploaded. Sahira does not invent a product interface.\n')
+            files.append(note)
+    if fmts and ({'copy', 'outreach'} & set(fmts)):
+        os.makedirs(os.path.join(ctx['pack'], 'copy'), exist_ok=True)
+        files.append('copy/founder_copy.txt')
+    if not files:
+        raise QCStop('video_render_failed: qc_stop: no files matched the selected formats')
+    if zrel:
+        with zipfile.ZipFile(os.path.join(ctx['pack'], zrel), 'w', zipfile.ZIP_STORED) as z:
+            for f in files:
+                if f.startswith(cdir_rel + '/'):
+                    z.write(os.path.join(ctx['pack'], f), os.path.basename(f))
     caps = strategy.finalize_captions(d, ctx['cmap'], 'carousel')
     kit_rel = 'carousel/carousel%02d_platforms.txt' % n
-    open(os.path.join(ctx['pack'], kit_rel), 'w', encoding='utf-8').write(strategy.platform_kit_text('carousel', caps, [pdf_rel] + files))
+    open(os.path.join(ctx['pack'], kit_rel), 'w', encoding='utf-8').write(strategy.platform_kit_text('carousel', caps, ([pdf_rel] if pdf_rel else []) + files))
     strategy.remember(ctx['bkey'], 'carousel', topic.get('funnel'), topic.get('topic'), hook, ref)
-    return {'title': hook, 'files': [pdf_rel, zrel] + files + [kit_rel], 'caption': caps['instagram'], 'hashtags': caps['hashtags'],
+    kit_files = ([pdf_rel] if pdf_rel else []) + files
+    return {'title': hook, 'files': ([pdf_rel, zrel] if pdf_rel else []) + files + [kit_rel], 'caption': caps['instagram'], 'hashtags': caps['hashtags'],
             'platforms': caps, 'topic': topic.get('topic'), 'funnel': topic.get('funnel'), 'pipeline': 'v2', 'slides': 4}
 
 
@@ -901,7 +1070,7 @@ def do_short_v2(order, biz, ctx, idx, n, funnel, topic, m):
     if os.path.isfile(bp):
         d = json.load(open(bp))
     else:
-        d, _ = _v2_brief(order, m, 'short', strategy.short_brief_sys(funnel), _v2_user(biz, topic, ctx), ctx, ref)
+        d, _ = _v2_brief(order, m, 'short', strategy.short_brief_sys(funnel, biz['profile'].get('icp_context')), _v2_user(biz, topic, ctx), ctx, ref)
         json.dump(d, open(bp, 'w'), ensure_ascii=False)
     lines = [str(x).strip() for x in (d.get('lines') or []) if str(x).strip()][:7]
     vis = [str(x).strip() for x in (d.get('visuals') or [])][:len(lines)]
@@ -997,6 +1166,16 @@ def run_order(order):
         biz['script'] = script
         core.log(oid, 'script mode: %s, %d scenes, %d photos' % (script.get('mode'), len(script_mode.scene_lines(script)), len(script.get('photos') or [])))
     force_english(biz['profile'])  # 27 Nov 2026: English-only shop (ignores script/source language and old 'id' snapshots)
+    if snap.get('icp_context'):
+        import icp
+        biz['profile'] = icp.apply_to_profile(biz['profile'], snap['icp_context'])
+    if snap.get('campaign'):
+        import director
+        biz['profile'] = director.apply_to_profile(biz['profile'], snap['campaign'])
+        if not script:
+            script = director.as_script((snap.get('campaign') or {}).get('storyboard'))
+            if script:
+                biz['script'] = script
     wd = os.path.join(core.FILES_DIR, 'orders', oid); pack = os.path.join(wd, 'pack')
     for d in ('art', 'pack/poster', 'pack/carousel', 'pack/video'):
         os.makedirs(os.path.join(wd, d), exist_ok=True)
@@ -1046,6 +1225,18 @@ def run_order(order):
         item_put(oid, i, kind, 'done', res)
         core.log(oid, 'item %d %s %d done %.1fs $%.4f' % (i, kind, n, res['secs'], res['cost_usd']))
     progress(oid, 'Menyusun file ZIP', len(items), len(items))
+    _write_copy_pack(order, biz, ctx, m, snap)
+    copy_rel = 'copy/founder_copy.txt'
+    if os.path.isfile(os.path.join(pack, copy_rel)):
+        for i, (kind, _f) in enumerate(items):
+            if kind != 'carousel':
+                continue
+            data, st = item_get(oid, i)
+            files = list((data or {}).get('files') or [])
+            if copy_rel not in files:
+                files.append(copy_rel)
+                item_put(oid, i, kind, st or 'done', dict(data or {}, files=files))
+            break
     if v2 or (script_kit and not int(snap.get('poster') or 0)):
         return _v2_pack(order, biz, wd, pack, c)
     rows = []
@@ -1076,6 +1267,42 @@ def run_order(order):
     return zpath, {'items': len(done)}
 
 
+def _write_copy_pack(order, biz, ctx, m, snap):
+    """Optional founder/outreach copy. Priced as part of the carousel SKU; skipped if the LLM call fails."""
+    icp_ctx = (biz.get('profile') or {}).get('icp_context') or snap.get('icp_context') or {}
+    fmts = set(icp_ctx.get('output_formats') or [])
+    if icp_ctx.get('icp') != 'saas' or not (fmts & {'copy', 'outreach'}):
+        return
+    path = os.path.join(ctx['pack'], 'copy', 'founder_copy.txt')
+    if os.path.isfile(path):
+        return
+    try:
+        import icp as icp_mod
+        user = brief(biz['profile']) + '\n' + icp_mod.context_note(icp_ctx)
+        try:
+            d = _llm_paid(order, m, [{'role': 'system', 'content': strategy.founder_copy_sys(icp_ctx)},
+                                     {'role': 'user', 'content': user}], 2200, iref(order['id'], 'copy'))
+        except Exception:
+            d = _llm_paid(order, m, [{'role': 'system', 'content': strategy.founder_copy_sys(icp_ctx)},
+                                     {'role': 'user', 'content': user}], 2200, iref(order['id'], 'copy2'))
+        d = strategy.scrub_obj(d if isinstance(d, dict) else {})
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        lines = ['Distribution copy for %s' % (biz['profile'].get('business_name') or 'your business'),
+                 'Written for the stated target customer. Check facts before posting. No links on purpose.', '']
+        thread = d.get('x_thread') or []
+        if thread:
+            lines.append('X thread')
+            lines.extend('%d. %s' % (i, strategy.strip_urls(str(t))) for i, t in enumerate(thread, 1))
+            lines.append('')
+        for key, title in (('linkedin', 'LinkedIn'), ('reddit', 'Reddit'), ('outreach_email', 'Outreach email'), ('outreach_dm', 'Outreach DM')):
+            if d.get(key):
+                lines += [title, strategy.strip_urls(str(d.get(key))), '']
+        open(path, 'w', encoding='utf-8').write('\n'.join(lines))
+    except Exception as e:
+        core.log(order['id'], 'copy pack failed: %s' % type(e).__name__, 'error')
+        raise RuntimeError('copy pack could not be written') from e
+
+
 def _v2_pack(order, biz, wd, pack, c):
     """v2 delivery: English README + per-platform caption sheet (every item also carries its own *_platforms.txt)."""
     oid = order['id']
@@ -1095,6 +1322,8 @@ def _v2_pack(order, biz, wd, pack, c):
                  '- Short video (video/*.mp4, 1080x1920): Instagram Reel, Facebook Reel, YouTube Shorts (and TikTok).\n'
                  '- Carousel PDF (carousel/*.pdf): LinkedIn document post.\n'
                  '- Carousel slides (carousel/*/slide1-4.png): X post with 4 images, or an Instagram carousel.\n'
+                 '- static/*.png: a single static ad image, when that format was selected.\n'
+                 '- copy/founder_copy.txt: X, LinkedIn, Reddit and outreach drafts, when that format was selected.\n'
                  '- Each item has a *_platforms.txt with the caption for every platform; captions_by_platform.csv has them all.\n\n'
                  'Captions contain no links on purpose: put your link in your bio/profile. Check facts and prices before posting.\n'
                  'Need more? %s/mulai\n' % (core.brand_name(), biz['profile'].get('business_name') or 'your business', c['base_url']))

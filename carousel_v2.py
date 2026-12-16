@@ -249,16 +249,62 @@ def slide_lesson(s, P, brand, k, n, site=''):
     return im
 
 
-def render(copy, accent_hex, brand, out_dir, photo=None, site=''):
+def _screenshot_frame(photo, max_w, max_h):
+    """Fit a product screenshot inside a clean frame without stretching or covering UI text."""
+    try:
+        src = Image.open(photo).convert('RGB')
+    except Exception:
+        return None
+    src.thumbnail((max_w, max_h), Image.LANCZOS)
+    frame = Image.new('RGB', (src.width + 24, src.height + 48), (18, 24, 40))
+    d = ImageDraw.Draw(frame)
+    d.rounded_rectangle((0, 0, frame.width - 1, frame.height - 1), 16, outline=(90, 104, 132), width=2)
+    for i, col in enumerate(((255, 95, 86), (255, 189, 46), (39, 201, 63))):
+        d.ellipse((16 + i * 18, 14, 28 + i * 18, 26), fill=col)
+    frame.paste(src, (12, 36))
+    return frame
+
+
+def render(copy, accent_hex, brand, out_dir, photo=None, site='', screenshot=False, review=''):
     """copy = {"hook":{kicker,text,highlight,sub}, "fail":{heading,lines}, "system":{heading,lines}, "lesson":{text,cta}}.
+    screenshot=True frames a product UI shot on the solution slide without distorting the interface.
+    review, when supplied by the customer, is drawn as a quote on the lesson slide. Never invent review text.
     -> (png_paths, pdf_path)."""
     os.makedirs(out_dir, exist_ok=True)
     P = palette(accent_hex)
     n = 4
-    ims = [slide_hook(copy.get('hook') or {}, P, brand, 1, n, photo),
+    hook_photo = None if screenshot else photo
+    ims = [slide_hook(copy.get('hook') or {}, P, brand, 1, n, hook_photo),
            slide_list(copy.get('fail') or {}, P, brand, 2, n, 'fail'),
            slide_list(copy.get('system') or {}, P, brand, 3, n, 'system'),
            slide_lesson(copy.get('lesson') or {}, P, brand, 4, n, site)]
+    quote = re.sub(r'\s+', ' ', str(review or '')).strip()[:180]
+    if quote:
+        im = ims[1]
+        d = ImageDraw.Draw(im)
+        d.rounded_rectangle((M, 1048, W - M, 1248), 18, outline=P['acc'], width=2)
+        d.text((M + 28, 1064), 'Customer review', font=_font(F_BODY, 22, 600), fill=P['acc'])
+        words, line, y = quote.split(), '', 1100
+        font = _font(F_BODY, 26, 500)
+        for w in words:
+            trial = (line + ' ' + w).strip()
+            if d.textlength(trial, font=font) > W - 2 * M - 56:
+                d.text((M + 28, y), line, font=font, fill=P['text'])
+                y += 34
+                line = w
+                if y > 1210:
+                    break
+            else:
+                line = trial
+        if line and y <= 1210:
+            d.text((M + 28, y), line, font=font, fill=P['text'])
+    if screenshot and photo:
+        framed = _screenshot_frame(photo, W - 2 * M, 420)
+        if framed:
+            im = ims[2]
+            x = (W - framed.width) // 2
+            y = min(H - framed.height - 100, 760)
+            im.paste(framed, (max(M, x), max(220, y)))
     paths = []
     for i, im in enumerate(ims, 1):
         p = os.path.join(out_dir, 'slide%d.png' % i)
@@ -267,3 +313,89 @@ def render(copy, accent_hex, brand, out_dir, photo=None, site=''):
     pdf = out_dir.rstrip('/') + '.pdf'
     ims[0].save(pdf, 'PDF', resolution=150.0, save_all=True, append_images=ims[1:])
     return paths, pdf
+
+
+def _contain(photo, max_w, max_h):
+    try:
+        src = Image.open(photo).convert('RGB')
+    except Exception:
+        return None
+    src.thumbnail((max_w, max_h), Image.LANCZOS)
+    return src
+
+
+def render_static(headline, sub, brand, out_path, photo=None, accent_hex='#3B82F6', site=''):
+    """One static ad, 1080x1350. Not a copy of a carousel slide."""
+    P = palette(accent_hex)
+    im = _bg(P)
+    d = ImageDraw.Draw(im)
+    d.text((M, 72), (brand or 'Sahira')[:32], font=_font(F_BODY, 28, 600), fill=P['muted'])
+    y = 140
+    shot = _contain(photo, W - 2 * M, 620) if photo else None
+    if shot:
+        im.paste(shot, ((W - shot.width) // 2, y))
+        y += shot.height + 36
+    else:
+        y = 280
+    hf = _fit(d, headline or brand, F_HEAD, W - 2 * M, 280, 72, 40, 800)
+    y = _rich(d, headline or brand, hf, M, y, W - 2 * M, P['text'], gap=1.05) + 24
+    if sub:
+        sf = _font(F_BODY, 32, 500)
+        y = _rich(d, sub, sf, M, y, W - 2 * M, P['muted'], gap=1.2)
+    if site:
+        d.text((M, H - 120), site[:44], font=_font(F_BODY, 28, 600), fill=P['muted'])
+    os.makedirs(os.path.dirname(out_path) or '.', exist_ok=True)
+    im.save(out_path, 'PNG', optimize=True)
+    return out_path
+
+
+def render_review(quotes, brand, out_dir, accent_hex='#3B82F6'):
+    """Review showcase slides. quotes must be customer-supplied text. Never invents a review."""
+    P = palette(accent_hex)
+    os.makedirs(out_dir, exist_ok=True)
+    paths = []
+    clean = [re.sub(r'\s+', ' ', str(q)).strip()[:280] for q in (quotes or []) if str(q).strip()][:3]
+    for i, quote in enumerate(clean, 1):
+        im = _bg(P)
+        d = ImageDraw.Draw(im)
+        d.text((M, 80), (brand or '')[:32], font=_font(F_BODY, 28, 600), fill=P['muted'])
+        d.text((M, 220), 'Customer review', font=_font(F_BODY, 28, 700), fill=P['acc'])
+        qf = _font(F_HEAD, 140, 800)
+        d.text((M - 6, 270), '“', font=qf, fill=P['acc'])
+        body = _fit(d, quote, F_HEAD, W - 2 * M, 620, 64, 36, 600)
+        _rich(d, quote, body, M, 430, W - 2 * M, P['text'], gap=1.12)
+        d.text((M, H - 140), 'Quoted from a review this business supplied.', font=_font(F_BODY, 26, 500), fill=P['muted'])
+        path = os.path.join(out_dir, 'review%d.png' % i)
+        im.save(path, 'PNG', optimize=True)
+        paths.append(path)
+    return paths
+
+
+def render_screenshots(photos, brand, out_dir, accent_hex='#3B82F6', captions=None):
+    """Screenshot showcase. Wide images are framed as product UI. Tall photos are shown as photos, not fake dashboards."""
+    P = palette(accent_hex)
+    os.makedirs(out_dir, exist_ok=True)
+    paths = []
+    captions = captions or []
+    for i, photo in enumerate(photos or [], 1):
+        try:
+            src = Image.open(photo)
+            wide = src.width >= src.height
+        except Exception:
+            continue
+        im = _bg(P)
+        d = ImageDraw.Draw(im)
+        d.text((M, 72), (brand or '')[:32], font=_font(F_BODY, 28, 600), fill=P['muted'])
+        d.text((M, 130), 'Product screenshot' if wide or (captions and 'screenshot' in str(captions[0]).lower()) else 'Product photo', font=_font(F_BODY, 26, 700), fill=P['acc'])
+        framed = _screenshot_frame(photo, W - 2 * M, 780) if wide else None
+        shot = framed or _contain(photo, W - 2 * M, 820)
+        if not shot:
+            continue
+        im.paste(shot, ((W - shot.width) // 2, 200))
+        cap = str(captions[i - 1] if i - 1 < len(captions) else '').strip()[:80]
+        if cap:
+            d.text((M, H - 150), cap, font=_font(F_BODY, 28, 500), fill=P['text'])
+        path = os.path.join(out_dir, 'screenshot%d.png' % i)
+        im.save(path, 'PNG', optimize=True)
+        paths.append(path)
+    return paths

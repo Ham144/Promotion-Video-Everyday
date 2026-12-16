@@ -67,7 +67,9 @@ class Storyboard(unittest.TestCase):
         ex2 = {'url': 'https://warung.example', 'alltext': 'Nasi Rp25.000. WA 0812-3456-7890', 'anchors': []}
         p2 = autofill.ground_profile({'cta_contact': 'WhatsApp 0812-3456-7890', 'products_services': 'Nasi Rp25.000'}, ex2)
         self.assertEqual(p2['cta_contact'], 'warung.example'); self.assertEqual(p2['contact_other'], 'WhatsApp 0812-3456-7890'); self.assertEqual(p2['products_services'], 'Nasi Rp25.000')
-        self.assertGreaterEqual(autofill.AF_VERSION, 4)
+        p3 = autofill.ground_profile({'products_services': 'Oak Latte Rp...; Butter Croissant Rp...'}, ex)
+        self.assertEqual(p3['products_services'], 'Oak Latte; Butter Croissant')
+        self.assertGreaterEqual(autofill.AF_VERSION, 5)
 
     def test_too_few_scenes_fails_honestly(self):
         orig = core.llm; core.llm = lambda *a, **k: ({'hook': {'text': 'x'}}, {'cost': 0})

@@ -74,6 +74,8 @@ class SiteCaptureLaunch(unittest.TestCase):
         import sitecap
         self.assertIn('--single-process', sitecap.LAUNCH_ARGS)
         self.assertIn('--no-zygote', sitecap.LAUNCH_ARGS)
+        self.assertEqual(sitecap.DESKTOP['device_scale_factor'], 2)
+        self.assertEqual(sitecap.MOBILE['device_scale_factor'], 2)
 
     def test_capture_never_raises_on_bad_url(self):
         import sitecap, tempfile

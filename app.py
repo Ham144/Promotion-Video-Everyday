@@ -1,7 +1,7 @@
 """RACHEL self-serve shop web service (aiohttp). Routes: /mulai, /order/<id>, /dl/<token>, /api/shop/*."""
 import asyncio, base64, hashlib, hmac, io, json, os, random, re, time, urllib.parse
 from aiohttp import web
-import auth, accounts, core, mailer, payments, autofill, gen, script_mode, credits
+import auth, accounts, core, mailer, payments, autofill, gen, script_mode, credits, icp, director
 import automation, automation_web
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -33,7 +33,16 @@ def page(name):
     except OSError:
         pass
     head = tracking_head(name)
-    return html.replace('</head>', head + '</head>', 1) if head else html
+    html = html.replace('</head>', head + '</head>', 1) if head else html
+    r2 = core.secret('R2_CDN_URL').rstrip('/')
+    if r2:
+        html = html.replace('"/mulai/demo/', '"%s/landing/demo/' % r2)
+        html = html.replace('"/assets/v2-sample-', '"%s/landing/assets/v2-sample-' % r2)
+    else:
+        # Public R2 hostname is not available. Serve the uploaded objects through /mulai/cdn (Caddy already proxies /mulai/*).
+        html = html.replace('"/mulai/demo/', '"/mulai/cdn/landing/demo/')
+        html = html.replace('"/assets/v2-sample-', '"/mulai/cdn/landing/assets/v2-sample-')
+    return html
 
 # ---------------- ad tracking (UTM capture + optional Meta Pixel) ----------------
 UTM_KEYS = ('utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'fbclid')
@@ -93,7 +102,7 @@ def J(d, status=200):
 
 def client_ip(r):
     xff = r.headers.get('X-Forwarded-For', '')
-    return (xff.split(',')[0].strip() if xff else '') or (r.remote or '')
+    return (xff.split(',')[0].strip() if xff else '') or (getattr(r, 'remote', '') or '')
 
 # ---------------- captcha (signed math challenge, no third party) + honeypot ----------------
 def captcha_new():
@@ -200,6 +209,76 @@ async def p_mulai(r):
     return web.Response(text=page('mulai_en.html'), content_type='text/html', headers={'Cache-Control': 'no-store'})
 
 DEMO_DIR = os.path.join(HERE, 'web', 'demo')
+R2_ENDPOINT = 'https://2d7e2c678d6765b5d7dec4593dd344c9.r2.cloudflarestorage.com'
+R2_BUCKET = 'promotion-video-everyday'
+R2_ENV_FILE = os.path.expanduser('~/.config/sahira-r2.env')
+SAMPLE_DIR = '/home/ubuntu/rachel-web/assets'
+_CDN_TYPES = {'.mp4': 'video/mp4', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp'}
+
+
+def _r2_creds():
+    env = {}
+    try:
+        for line in open(R2_ENV_FILE, encoding='utf-8'):
+            line = line.strip()
+            if not line or line.startswith('#') or '=' not in line:
+                continue
+            k, v = line.split('=', 1)
+            env[k.strip()] = v.strip().strip('"').strip("'")
+    except OSError:
+        return None
+    if env.get('R2_ACCESS_KEY_ID') and env.get('R2_SECRET_ACCESS_KEY'):
+        return env
+    return None
+
+
+def _cdn_origin(key):
+    if key.startswith('landing/demo/'):
+        rel = key[len('landing/demo/'):]
+        parts = rel.split('/')
+        if len(parts) == 2:
+            p = os.path.join(DEMO_DIR, parts[0], parts[1])
+            return p if os.path.isfile(p) else None
+    if key.startswith('landing/assets/'):
+        fn = os.path.basename(key)
+        p = os.path.join(SAMPLE_DIR, fn)
+        return p if os.path.isfile(p) else None
+    return None
+
+
+async def p_cdn(r):
+    """Serve landing demo media from R2, with an origin fallback so examples never go blank."""
+    key = r.match_info.get('key') or ''
+    if not re.fullmatch(r'landing/(demo/[a-z0-9-]{2,30}/[a-z0-9_.-]{1,40}|assets/v2-sample-[a-z0-9._-]{1,40})', key):
+        raise web.HTTPNotFound()
+    ext = os.path.splitext(key)[1].lower()
+    ctype = _CDN_TYPES.get(ext)
+    if not ctype:
+        raise web.HTTPNotFound()
+    cache = os.path.join(core.DATA_DIR, 'cdn-cache', key)
+    if not os.path.isfile(cache) or os.path.getsize(cache) < 100:
+        os.makedirs(os.path.dirname(cache), exist_ok=True)
+        creds = _r2_creds()
+        fetched = False
+        if creds:
+            try:
+                import boto3
+                from botocore.config import Config
+                s3 = boto3.client('s3', endpoint_url=R2_ENDPOINT, aws_access_key_id=creds['R2_ACCESS_KEY_ID'],
+                                  aws_secret_access_key=creds['R2_SECRET_ACCESS_KEY'], region_name='auto',
+                                  config=Config(signature_version='s3v4'))
+                tmp = cache + '.part'
+                await asyncio.to_thread(s3.download_file, R2_BUCKET, key, tmp)
+                os.replace(tmp, cache)
+                fetched = os.path.isfile(cache)
+            except Exception:
+                fetched = False
+        if not fetched:
+            origin = _cdn_origin(key)
+            if not origin:
+                raise web.HTTPNotFound()
+            return web.FileResponse(origin, headers={'Content-Type': ctype, 'Cache-Control': 'public, max-age=86400'})
+    return web.FileResponse(cache, headers={'Content-Type': ctype, 'Cache-Control': 'public, max-age=86400'})
 
 async def p_demo_site(r):
     """Fictional English demo brand mini-sites (inputs for the /mulai example videos). noindex."""
@@ -223,8 +302,8 @@ async def p_id_redirect(r):
 p_home_id = p_mulai_id = p_id_redirect
 
 async def p_mulai_staging(r):
-    # STAGING ONLY: unlinked, noindex preview of the new first screen (free watermarked preview hero)
-    return web.Response(text=page('mulai_staging.html'), content_type='text/html', headers={'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex'})
+    # The old poster/funnel builder is gone. Send leftover staging URLs to the dual-ICP landing.
+    raise web.HTTPMovedPermanently('/' + (('?' + r.query_string) if r.query_string else ''))
 
 async def p_order(r):
     return web.Response(text=page('order.html'), content_type='text/html', headers={'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex'})
@@ -256,6 +335,36 @@ def owner_account(r):
 def owner_orders_last_day():
     return core.db().execute("SELECT COUNT(*) FROM orders WHERE kind='internal_demo' AND pay_ref LIKE 'owner-bypass:%' AND created_at>?",
                              (core.now() - 86400,)).fetchone()[0]
+
+OWNER_PW_FAILS = {}
+
+def resolve_owner_checkout(r, body, owner):
+    """Session owner passes through. Otherwise an owner email can skip payment with OWNER_CHECKOUT_PASSWORD from shop.env.
+    A typed owner email with no password, or the wrong password, never creates an order. -> (owner or None, error response or None)."""
+    if owner:
+        return owner, None
+    email = str((body or {}).get('email') or '').strip().lower()[:200]
+    secret = core.secret('OWNER_CHECKOUT_PASSWORD')
+    if not secret or email not in owner_emails():
+        return None, None
+    ip = client_ip(r)
+    recent = [t for t in OWNER_PW_FAILS.get(ip, []) if t > core.now() - 900]
+    OWNER_PW_FAILS[ip] = recent
+    if len(recent) >= 8:
+        return None, J({'ok': False, 'owner_password_required': True,
+                        'error': 'Too many password attempts. Try again in 15 minutes.'}, 429)
+    given = str((body or {}).get('owner_password') or '')
+    if not given:
+        return None, J({'ok': False, 'owner_password_required': True,
+                        'error': 'Enter the owner password to place this without payment.'}, 401)
+    try:
+        ok = hmac.compare_digest(secret.encode(), given.encode()[:500])
+    except Exception:
+        ok = False
+    if not ok:
+        recent.append(core.now())
+        return None, J({'ok': False, 'owner_password_required': True, 'error': 'Owner password is not correct.'}, 401)
+    return {'id': 'env-password', 'email': email}, None
 
 async def api_auth_status(r):
     account = current_account(r)
@@ -365,9 +474,11 @@ def _limits_ok(ip_h, email):
     c = core.cfg()['preview']
     day = core.today()
     q = lambda sql, *a: core.db().execute(sql, a).fetchone()[0]
-    if q("SELECT COUNT(*) FROM previews WHERE day=? AND ip_hash=? AND status!='rejected'", day, ip_h) >= c['per_ip_per_day']:
+    # Owner samples (OWNER_EMAILS, e.g. the shop owner testing the form) skip the per-network and per-email caps.
+    owner = str(email or '').strip().lower() in owner_emails()
+    if not owner and q("SELECT COUNT(*) FROM previews WHERE day=? AND ip_hash=? AND status!='rejected'", day, ip_h) >= c['per_ip_per_day']:
         return 'Free sample limit reached for your network today (%d/day). Try again tomorrow, or order directly.' % c['per_ip_per_day']
-    if q("SELECT COUNT(*) FROM previews WHERE day=? AND email=? AND status!='rejected'", day, email) >= c['per_email_per_day']:
+    if not owner and q("SELECT COUNT(*) FROM previews WHERE day=? AND email=? AND status!='rejected'", day, email) >= c['per_email_per_day']:
         return 'Free sample limit reached for this email today (%d/day).' % c['per_email_per_day']
     if q("SELECT COUNT(*) FROM previews WHERE day=? AND status IN ('running','done','queued')", day) >= c['global_per_day']:
         return 'Today\'s free samples are fully booked. Try again tomorrow.'
@@ -395,6 +506,262 @@ def _request_script(b, allow_photos=True):
         sc = {'v': 1, 'text': '', 'mode': 'photos', 'scenes': [], 'business_name': script_mode.clean_text(b.get('business_name'), 80), 'lang': None, 'photos': []}
     return sc, photos, None
 
+def _clean_icp_context(raw):
+    """Sanitize optional dual-ICP workflow context (ICP A = saas, ICP B = local_ecom). Returns dict or None."""
+    return icp.clean_context(raw)
+
+
+def _apply_icp_to_profile(profile, icp_ctx):
+    """Merge user-supplied structured ICP intake fields into a business profile dict without inventing facts."""
+    return icp.apply_to_profile(profile, icp_ctx)
+
+
+def _campaign_public(camp):
+    data = dict(camp or {})
+    data.pop('facts', None)
+    data.pop('source_text', None)
+    data.pop('ip_hash', None)
+    return data
+
+
+async def api_campaign_create(r):
+    try:
+        if (r.content_length or 0) > PREVIEW_MAX_BODY:
+            return J({'ok': False, 'error': 'Upload too large.'}, 413)
+        b = await r.clone(client_max_size=PREVIEW_MAX_BODY).json()
+        if not isinstance(b, dict):
+            raise ValueError
+    except Exception:
+        return J({'ok': False, 'error': 'Invalid request'}, 400)
+    if str(b.get('website') or '').strip():
+        return J({'ok': False, 'error': 'Request rejected'}, 400)
+    ok, why = form_check(b)
+    if not ok:
+        return J({'ok': False, 'error': why[:1].upper() + why[1:], 'form_token': form_token_new()}, 400)
+    icp_kind = str(b.get('icp') or '').strip().lower()
+    if icp_kind not in ('saas', 'local_ecom'):
+        return J({'ok': False, 'error': 'Choose SaaS or a local or ecommerce business.'}, 400)
+    url = str(b.get('url') or '').strip()[:300]
+    email = str(b.get('email') or '').strip().lower()[:200]
+    name = str(b.get('business_name') or '').strip()[:120]
+    description = str(b.get('description') or '').strip()[:600]
+    if not url and not description:
+        return J({'ok': False, 'error': 'Add a website, or a short description if the site cannot be read.'}, 400)
+    if email and not EMAIL_RE.match(email):
+        return J({'ok': False, 'error': 'Please enter a valid email.'}, 400)
+    ip_h = core.hash_ip(client_ip(r))
+    director.ensure_schema()
+    started = core.db().execute('SELECT COUNT(*) FROM campaigns WHERE day=? AND ip_hash=?', (core.today(), ip_h)).fetchone()[0]
+    if started >= 8:
+        return J({'ok': False, 'error': 'Strategy starts for this network are finished for today. Continue an existing campaign, or try again tomorrow.'}, 429)
+    profile, source_text, source_ok, images = {}, '', False, []
+    if url:
+        try:
+            af = await autofill.collect(url)
+            profile = dict(af.get('profile') or {})
+            source_text = str(af.get('source_text') or '')
+            images = list(af.get('images') or [])
+            source_ok = True
+        except autofill.AutofillError as e:
+            if not description:
+                return J({'ok': False, 'error': 'That website could not be read. Add a short description and try again.', 'needs_info': True, 'detail': str(e)[:180]}, 400)
+            source_ok = False
+        if name:
+            profile['business_name'] = name
+    if description:
+        profile['products_services'] = description + ((' | ' + profile['products_services']) if profile.get('products_services') else '')
+        profile.setdefault('business_name', name or 'Your business')
+    if source_text:
+        profile['brand_brief_text'] = source_text[:1800]
+    try:
+        bi, facts = await asyncio.to_thread(director.analyze_profile, profile, source_text, icp_kind)
+    except Exception:
+        return J({'ok': False, 'error': 'The business profile could not be created. Try again in a moment.'}, 502)
+    issues = director.profile_issues(bi)
+    cid = core.new_id(10)
+    camp = {
+        'id': cid, 'email': email, 'ip_hash': ip_h, 'day': core.today(), 'icp': icp_kind, 'source_url': url,
+        'business_name': name or profile.get('business_name') or '', 'description': description,
+        'channel': str(b.get('channel') or '')[:40], 'objective': str(b.get('objective') or '')[:40],
+        'reviews': str(b.get('reviews') or '')[:600], 'formats': [], 'profile': bi, 'facts': facts,
+        'source_text': source_text[:6000], 'source_ok': source_ok, 'images': len(images),
+        'board': {}, 'selected': {}, 'locks': [], 'history': [], 'favorites': [],
+        'concepts': [], 'concept': None, 'storyboard': None, 'creative_direction': None, 'qa': None,
+        'status': 'needs_info' if issues else 'profile', 'issues': issues,
+        'created_at': core.now(), 'updated_at': core.now(),
+    }
+    if not issues:
+        try:
+            board = await asyncio.to_thread(director.generate_strategy, profile, bi, icp_kind, None, None, facts)
+        except Exception:
+            board = {}
+        camp['board'] = board
+        camp['issues'] = director.strategy_issues(board)
+        if not camp['issues']:
+            camp['selected'] = {
+                'icp': board['icps'][0]['name'],
+                'pain': (board['pains'][0]['text'] if board.get('pains') else ''),
+                'desire': (board['desires'][0]['text'] if board.get('desires') else ''),
+                'angle': board['angles'][0]['text'],
+                'offer': (board['offers'][0]['text'] if board.get('offers') else ''),
+                'tone': (board.get('tones') or ['conversational'])[0],
+                'hook': board['hooks'][0]['text'],
+            }
+            camp['status'] = 'strategy'
+        else:
+            camp['status'] = 'profile'
+    director.save(camp)
+    return J({'ok': True, 'campaign': _campaign_public(camp)})
+
+
+async def api_campaign_get(r):
+    camp = director.load(r.match_info['id'])
+    if not camp:
+        return J({'ok': False, 'error': 'not found'}, 404)
+    return J({'ok': True, 'campaign': _campaign_public(camp)})
+
+
+async def api_campaign_action(r):
+    camp = director.load(r.match_info['id'])
+    if not camp:
+        return J({'ok': False, 'error': 'not found'}, 404)
+    try:
+        b = await r.json()
+    except Exception:
+        return J({'ok': False, 'error': 'Invalid request'}, 400)
+    action = str(b.get('action') or '')
+    try:
+        if action == 'edit_profile':
+            director.push_history(camp)
+            facts = camp.get('facts') or ''
+            edited = director.clean_profile(b.get('profile') or {}, facts, camp.get('source_ok'))
+            for key in ('business_description', 'offering', 'positioning'):
+                if (b.get('profile') or {}).get(key):
+                    edited[key] = director.scrub_claims((b.get('profile') or {}).get(key), facts)
+            camp['profile'] = edited
+            camp['status'] = 'profile'
+        elif action == 'rebuild_strategy':
+            director.push_history(camp)
+            board = await asyncio.to_thread(director.generate_strategy, {'business_name': camp.get('business_name'), 'products_services': (camp.get('profile') or {}).get('offering'), 'brand_brief_text': camp.get('source_text') or ''}, camp.get('profile'), camp.get('icp'), None, None, camp.get('facts'))
+            camp['board'] = board
+            camp['issues'] = director.strategy_issues(board)
+            camp['status'] = 'strategy'
+        elif action == 'select':
+            field, value = str(b.get('field') or ''), director._s(b.get('value'), 300)
+            if field not in director.FIELDS or not value:
+                return J({'ok': False, 'error': 'Choose a strategy field and a value.'}, 400)
+            if field in (camp.get('locks') or []):
+                return J({'ok': False, 'error': 'That field is locked.'}, 400)
+            director.push_history(camp)
+            camp.setdefault('selected', {})[field] = value
+        elif action == 'lock':
+            field = str(b.get('field') or '')
+            if field not in director.FIELDS:
+                return J({'ok': False, 'error': 'Unknown field.'}, 400)
+            locks = list(camp.get('locks') or [])
+            if b.get('locked', True) and field not in locks:
+                locks.append(field)
+            if not b.get('locked', True):
+                locks = [x for x in locks if x != field]
+            camp['locks'] = locks
+        elif action == 'undo':
+            camp = director.undo(camp)
+        elif action == 'favorite':
+            favs = list(camp.get('favorites') or [])
+            favs.append({'selected': dict(camp.get('selected') or {}), 'concept': camp.get('concept'), 'at': core.now()})
+            camp['favorites'] = favs[-8:]
+        elif action == 'explore':
+            field = str(b.get('field') or '')
+            options, _pick = await asyncio.to_thread(director.regenerate_field, camp, field)
+            key = 'icps' if field == 'icp' else ('tones' if field == 'tone' else field + 's')
+            if field == 'tone':
+                camp.setdefault('board', {})['tones'] = [o['text'] for o in options if o.get('text') in director.TONES] or (camp.get('board') or {}).get('tones')
+            elif field == 'icp':
+                camp.setdefault('board', {}).setdefault('icps', [])
+                camp['board']['icps'] = [{'name': o['text'], 'context': o.get('why') or '', 'status': 'hypothesis'} for o in options] + list(camp['board'].get('icps') or [])
+                camp['board']['icps'] = camp['board']['icps'][:8]
+            else:
+                camp.setdefault('board', {})[key] = options + list((camp.get('board') or {}).get(key) or [])
+                camp['board'][key] = camp['board'][key][:8]
+        elif action == 'restore_favorite':
+            favs = camp.get('favorites') or []
+            idx = int(b.get('index') or 0)
+            if idx < 0 or idx >= len(favs):
+                return J({'ok': False, 'error': 'That saved strategy is not available.'}, 400)
+            director.push_history(camp)
+            camp['selected'] = dict(favs[idx].get('selected') or {})
+            if favs[idx].get('concept'):
+                camp['concept'] = favs[idx]['concept']
+        elif action == 'randomize':
+            field = str(b.get('field') or '')
+            director.push_history(camp)
+            options, pick = await asyncio.to_thread(director.regenerate_field, camp, field)
+            key = 'icps' if field == 'icp' else field + 's' if field != 'tone' else 'tones'
+            if field == 'tone':
+                camp.setdefault('board', {})['tones'] = [o['text'] for o in options if o.get('text') in director.TONES] or camp.get('board', {}).get('tones')
+            elif field == 'icp':
+                camp.setdefault('board', {}).setdefault('icps', [])
+                camp['board']['icps'] = [{'name': o['text'], 'context': o.get('why') or '', 'status': 'hypothesis'} for o in options] + list(camp['board'].get('icps') or [])
+                camp['board']['icps'] = camp['board']['icps'][:6]
+            else:
+                camp.setdefault('board', {})[key] = options + list((camp.get('board') or {}).get(key) or [])
+                camp['board'][key] = camp['board'][key][:6]
+            camp.setdefault('selected', {})[field] = pick
+        elif action == 'surprise':
+            director.push_history(camp)
+            camp['selected'] = await asyncio.to_thread(director.surprise_strategy, camp)
+        elif action == 'concepts':
+            director.push_history(camp)
+            camp['formats'] = [str(x) for x in (b.get('formats') or camp.get('formats') or [])][:6]
+            concepts = await asyncio.to_thread(director.generate_concepts, camp)
+            if not director.concepts_differ(concepts):
+                return J({'ok': False, 'error': 'The concepts were too similar. Generate them again.'}, 502)
+            camp['concepts'] = concepts
+            camp['status'] = 'concepts'
+        elif action == 'choose_concept':
+            cid = str(b.get('concept_id') or '')
+            concept = next((c for c in camp.get('concepts') or [] if c.get('id') == cid), None)
+            if not concept:
+                return J({'ok': False, 'error': 'Choose one of the concepts.'}, 400)
+            director.push_history(camp)
+            camp['concept'] = concept
+            camp['creative_direction'] = director.creative_direction(camp.get('selected'), concept)
+            camp['status'] = 'concept'
+        elif action == 'edit_concept':
+            concept = dict(camp.get('concept') or {})
+            if not concept:
+                return J({'ok': False, 'error': 'Choose a concept first.'}, 400)
+            director.push_history(camp)
+            for key in ('name', 'core_idea', 'hook', 'message', 'cta', 'visual', 'narrative'):
+                if b.get(key):
+                    concept[key] = director.scrub_claims(b.get(key), camp.get('facts') or '')
+            camp['concept'] = concept
+            camp['creative_direction'] = director.creative_direction(camp.get('selected'), concept)
+        elif action == 'improve_concept':
+            if not camp.get('concept'):
+                return J({'ok': False, 'error': 'Choose a concept first.'}, 400)
+            director.push_history(camp)
+            camp['concept'] = await asyncio.to_thread(director.improve_concept, camp, camp['concept'], b.get('instruction') or 'Make it sharper and more specific.')
+            camp['creative_direction'] = director.creative_direction(camp.get('selected'), camp['concept'])
+        elif action == 'formats':
+            camp['formats'] = [str(x) for x in (b.get('formats') or [])][:6]
+        elif action == 'storyboard':
+            if not camp.get('concept'):
+                return J({'ok': False, 'error': 'Approve a concept before the storyboard.'}, 400)
+            camp['formats'] = [str(x) for x in (b.get('formats') or camp.get('formats') or [])][:6]
+            camp['storyboard'] = await asyncio.to_thread(director.generate_storyboard, camp)
+            camp['qa'] = director.qa_report(camp)
+            camp['status'] = 'storyboard'
+        else:
+            return J({'ok': False, 'error': 'Unknown action.'}, 400)
+    except ValueError as e:
+        return J({'ok': False, 'error': str(e)}, 400)
+    except Exception:
+        return J({'ok': False, 'error': 'That strategy step failed. Try again.'}, 502)
+    director.save(camp)
+    return J({'ok': True, 'campaign': _campaign_public(camp)})
+
+
 async def api_preview_create(r):
     try:
         if (r.content_length or 0) > PREVIEW_MAX_BODY:
@@ -408,13 +775,26 @@ async def api_preview_create(r):
         return J({'ok': False, 'error': 'Request rejected'}, 400)
     url = str(b.get('url') or '').strip()[:300]
     email = str(b.get('email') or '').strip().lower()[:200]
+    icp_ctx = _clean_icp_context(b.get('icp_context'))
+    camp = director.load(str(b.get('campaign_id') or (icp_ctx or {}).get('campaign_id') or ''))
+    if camp:
+        icp_ctx = _clean_icp_context(director.icp_from_campaign(camp, icp_ctx or {}))
     script, photos, serr = _request_script(b)
     if serr:
         return J({'ok': False, 'error': serr}, 400)
+    if not photos and icp_ctx and b.get('photos'):
+        try:
+            photos = script_mode.decode_photos(b.get('photos'))
+        except ValueError:
+            return J({'ok': False, 'error': 'Invalid photos: max %d JPG/PNG/WEBP photos, 6 MB each.' % script_mode.MAX_PHOTOS}, 400)
+        if photos and url and not script:
+            script = {'v': 1, 'text': '', 'mode': 'photos', 'scenes': [], 'business_name': icp_ctx.get('business_name') or '', 'lang': 'en', 'photos': []}
     if script and not script.get('text') and not url:
         script = None  # photos alone are not a script: need a link or a script
     if not url and not script:
         return J({'ok': False, 'error': 'Paste your Instagram (@yourshop) or website link first.'}, 400)
+    if not icp_ctx and not (script and str(script.get('text') or '').strip()):
+        return J({'ok': False, 'error': 'Finish the SaaS or local business brief first, or start from a script.'}, 400)
     if not EMAIL_RE.match(email):
         return J({'ok': False, 'error': 'Please enter a valid email.'}, 400)
     ok, why = form_check(b)
@@ -435,14 +815,14 @@ async def api_preview_create(r):
             return J({'ok': False, 'error': 'The photo could not be read. Try another JPG/PNG photo.'}, 400)
     core.db().execute('INSERT INTO previews(id,email,ip_hash,day,source_url,status,created_at,updated_at,script) VALUES(?,?,?,?,?,?,?,?,?)',
                       (pid, email, ip_h, core.today(), url, 'queued', core.now(), core.now(), script_mode.dumps(script)))
-    asyncio.get_running_loop().create_task(run_preview(pid, url, email, script))
+    asyncio.get_running_loop().create_task(run_preview(pid, url, email, script, icp_ctx))
     return J({'ok': True, 'preview_id': pid})
 
 def _preview_llm(pid):
     c = core.cfg()
     return lambda msgs, mt: core.llm(c['models']['preview_text'], msgs, 'preview', pid, max_tokens=mt, temperature=0.4)[0]
 
-async def run_preview(pid, url, email, script=None):
+async def run_preview(pid, url, email, script=None, icp_ctx=None):
     t0 = time.monotonic()
     async with PREVIEW_SEM:
         core.db().execute("UPDATE previews SET status='running', updated_at=? WHERE id=?", (core.now(), pid))
@@ -458,18 +838,37 @@ async def run_preview(pid, url, email, script=None):
                 key = 'script:' + pid
             if script:
                 af = script_mode.apply_photos(af, script)
+                af['uploaded_photos'] = list(script.get('photos') or [])
                 core.db().execute('UPDATE previews SET script=? WHERE id=?', (script_mode.dumps(script), pid))
-            af = dict(af, profile=gen.force_english(dict(af['profile'])))  # 27 Nov 2026: English-only previews
+            af = dict(af, profile=gen.force_english(_apply_icp_to_profile(dict(af['profile']), icp_ctx)))  # English-only + optional ICP context
+            camp = director.load((icp_ctx or {}).get('campaign_id')) if icp_ctx else None
+            if camp:
+                af['profile'] = director.apply_to_profile(af['profile'], camp)
+                if camp.get('storyboard'):
+                    script = director.as_script(camp.get('storyboard')) or script
+                    if script:
+                        core.db().execute('UPDATE previews SET script=? WHERE id=?', (script_mode.dumps(script), pid))
             cust = upsert_customer(email)
             bid = core.new_id(10)
             core.db().execute('INSERT INTO businesses(id,customer_id,source_url,source_key,profile,assets,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)',
                               (bid, cust, url, key, json.dumps(af, ensure_ascii=False), json.dumps(af.get('images', [])), core.now(), core.now()))
             out_dir = os.path.join(core.FILES_DIR, 'previews', pid)
-            items, sb, cost = await asyncio.to_thread(gen.make_storyboard, pid, af, out_dir, script)  # video storyboard (27 Nov 2026)
-            core.db().execute('UPDATE previews SET script=? WHERE id=?', (script_mode.dumps(sb), pid))  # the paid video follows it
+            kind = icp.preview_kind(icp_ctx)
+            items, sb, cost = [], None, 0
+            if kind in ('video', 'both') or not icp_ctx:
+                items, sb, cost = await asyncio.to_thread(gen.make_storyboard, pid, af, out_dir, script)  # 9:16 storyboard when video is requested
+            if kind in ('image', 'both'):
+                slides, slide_cost = await asyncio.to_thread(gen.make_image_preview, pid, af, out_dir, len(items) + 1)
+                items = items + slides
+                cost = (cost or 0) + (slide_cost or 0)
+                if sb is None:
+                    sb = {'v': 1, 'mode': 'image_preview', 'lang': 'en', 'business_name': str((af.get('profile') or {}).get('business_name') or '')[:80],
+                          'photos': list((script or {}).get('photos') or []), 'scenes': []}
+            if sb:
+                core.db().execute('UPDATE previews SET script=? WHERE id=?', (script_mode.dumps(sb), pid))  # paid video follows a video storyboard only
             total = core.db().execute("SELECT COALESCE(SUM(usd),0) FROM spend WHERE ref=?", (pid,)).fetchone()[0]
             core.db().execute("UPDATE previews SET status='done', business_id=?, items=?, cost_usd=?, updated_at=? WHERE id=?",
-                              (bid, json.dumps({'items': items, 'profile': af['profile'], 'autofill_cached': af.get('cached'), 'secs': round(time.monotonic() - t0, 1)}, ensure_ascii=False), total, core.now(), pid))
+                              (bid, json.dumps({'items': items, 'preview_kind': kind, 'profile': af['profile'], 'autofill_cached': af.get('cached'), 'secs': round(time.monotonic() - t0, 1)}, ensure_ascii=False), total, core.now(), pid))
             core.log(pid, 'preview done %.1fs cost=$%.5f cached_autofill=%s' % (time.monotonic() - t0, total, af.get('cached')))
         except autofill.AutofillError as e:
             core.db().execute("UPDATE previews SET status='rejected', error=?, updated_at=? WHERE id=?", (str(e)[:300], core.now(), pid))
@@ -494,7 +893,14 @@ async def api_preview_get(r):
         it = json.loads(p['items'])
         for x in it['items']:
             x['image_url'] = '/api/shop/preview/%s/img/%s' % (p['id'], x['image'])
-        d.update(items=it['items'], business={k: it['profile'].get(k) for k in ('business_name', 'industry', 'location', 'handle', 'products_services')})
+        d.update(items=it['items'], preview_kind=it.get('preview_kind') or 'video', business={k: it['profile'].get(k) for k in ('business_name', 'industry', 'location', 'handle', 'products_services')},
+                 source_url=p['source_url'] or '')
+        saved = _clean_icp_context((it.get('profile') or {}).get('icp_context'))
+        if saved:
+            d['icp_context'] = saved
+        cid = ((it.get('profile') or {}).get('campaign') or {}).get('id') or (saved or {}).get('campaign_id')
+        if cid:
+            d['campaign_id'] = cid
         sc = script_mode.loads(p['script'])
         if sc:  # lets the order form carry the same script (and uploaded photos, via script_ref) into the paid render
             if sc.get('mode') == 'storyboard':
@@ -505,7 +911,7 @@ async def api_preview_get(r):
 
 async def api_preview_img(r):
     pid, fn = r.match_info['id'], r.match_info['fn']
-    if not re.fullmatch(r'[\w]+', pid) or not re.fullmatch(r'preview-\d\.jpg', fn):
+    if not re.fullmatch(r'[\w]+', pid) or not re.fullmatch(r'preview-\d{1,2}\.jpg', fn):
         raise web.HTTPNotFound()
     path = os.path.join(core.FILES_DIR, 'previews', pid, fn)
     if not os.path.isfile(path):
@@ -530,25 +936,78 @@ async def api_order_create(r):
     wallet = wallet_email(r) if pay_credits else None
     if pay_credits and not wallet:
         return J({'ok': False, 'error': 'Open your credits wallet link or sign in first.'}, 401)
-    snap, err = core.price_selection(b.get('selection') or {}, enforce_min=not (is_admin_test or owner or pay_credits))
-    if err:
-        return J({'ok': False, 'error': _id_min_error(err)}, 400)
+    icp_ctx = _clean_icp_context(b.get('icp_context'))
+    camp = director.load(str(b.get('campaign_id') or (icp_ctx or {}).get('campaign_id') or ''))
+    if camp:
+        icp_ctx = _clean_icp_context(director.icp_from_campaign(camp, icp_ctx or {'icp': camp.get('icp') or 'local_ecom'}))
     script, _, serr = _request_script(b, allow_photos=False)  # order form: text only; uploaded photos ride along via script_ref
     if serr:
         return J({'ok': False, 'error': serr}, 400)
-    sref = str(b.get('script_ref') or '')[:20]
+    sref = str(b.get('script_ref') or b.get('preview_id') or '')[:20]
     ref_prev = None
+    psc = None
+    psc_mode = ''
     if sref and re.fullmatch(r'\w{6,20}', sref):
         ref_prev = core.db().execute("SELECT * FROM previews WHERE id=? AND status='done'", (sref,)).fetchone()
-        psc = script_mode.loads(ref_prev['script']) if ref_prev else None
-        if not psc:
-            ref_prev = None
-        elif script is None and (str(b.get('input_mode') or '') == 'script' or psc.get('mode') == 'storyboard'):
-            script = psc  # the free storyboard drives the paid video (27 Nov 2026)
-        elif script is not None and script.get('text') == psc.get('text'):
-            script = psc  # same text: keep the already-split scenes and the photos
-        elif script is not None:
-            script['photos'] = psc.get('photos') or []
+        if ref_prev:
+            try:
+                raw_sc = json.loads(ref_prev['script'] or '{}')
+                psc_mode = str((raw_sc or {}).get('mode') or '')
+            except Exception:
+                raw_sc = {}
+            psc = script_mode.loads(ref_prev['script'])
+            if not psc and isinstance(raw_sc, dict) and raw_sc.get('photos'):
+                psc = raw_sc
+            if psc and script is None and (str(b.get('input_mode') or '') == 'script' or psc.get('mode') == 'storyboard'):
+                script = psc  # the free storyboard drives the paid video (27 Nov 2026)
+            elif psc and script is not None and script.get('text') == psc.get('text'):
+                script = psc  # same text: keep the already-split scenes and the photos
+            elif psc and script is not None:
+                script['photos'] = psc.get('photos') or []
+            elif psc and script is None and psc.get('photos'):
+                script = {'v': 1, 'text': '', 'mode': 'photos', 'scenes': [], 'business_name': psc.get('business_name') or '',
+                          'lang': 'en', 'photos': list(psc.get('photos') or [])}
+    if not icp_ctx and ref_prev and ref_prev['business_id']:
+        biz_prev = core.db().execute('SELECT * FROM businesses WHERE id=?', (ref_prev['business_id'],)).fetchone()
+        try:
+            saved = (json.loads(biz_prev['profile'] or '{}').get('profile') or {}).get('icp_context') if biz_prev else None
+        except Exception:
+            saved = None
+        icp_ctx = _clean_icp_context(saved)
+    if not camp and ref_prev and ref_prev['business_id']:
+        try:
+            biz_prev = core.db().execute('SELECT * FROM businesses WHERE id=?', (ref_prev['business_id'],)).fetchone()
+            saved_camp = ((json.loads(biz_prev['profile'] or '{}').get('profile') or {}).get('campaign') or {}) if biz_prev else {}
+            camp = director.load(saved_camp.get('id') or (icp_ctx or {}).get('campaign_id'))
+            if camp:
+                icp_ctx = _clean_icp_context(director.icp_from_campaign(camp, icp_ctx or {'icp': camp.get('icp') or 'local_ecom'}))
+        except Exception:
+            pass
+    scriptish = bool(script and script.get('text')) or str(b.get('input_mode') or '') == 'script' or psc_mode == 'storyboard'
+    if not icp_ctx and not scriptish and not ref_prev and not b.get('preview_id'):
+        return J({'ok': False, 'error': 'Finish the SaaS or local business brief first. The pack follows that brief.'}, 400)
+    if icp_ctx and not (icp_ctx.get('output_formats') or []):
+        return J({'ok': False, 'error': 'Choose at least one output format.'}, 400)
+    problem = icp.order_problem(icp_ctx)
+    if problem:
+        return J({'ok': False, 'error': problem}, 400)
+    sel = dict(b.get('selection') or {})
+    if icp_ctx and icp_ctx.get('output_formats') and not sel.get('output_formats'):
+        sel['output_formats'] = icp_ctx['output_formats']
+    snap, err = core.price_selection(sel, enforce_min=not (is_admin_test or owner or pay_credits))
+    if err:
+        return J({'ok': False, 'error': _id_min_error(err)}, 400)
+    if icp_ctx:
+        snap['icp_context'] = icp_ctx
+        snap['name'] = icp.pack_name(icp_ctx, snap.get('name') or '')
+    if camp:
+        snap['campaign'] = director.snapshot_for_order(camp)
+        snap['campaign_id'] = camp['id']
+    owner, deny = resolve_owner_checkout(r, b, owner)
+    if deny:
+        return deny
+    if owner and owner_orders_last_day() >= int(core.secret('OWNER_DAILY_CAP') or 10):
+        return J({'ok': False, 'error': 'Owner test order limit reached (max %s per 24 hours).' % (core.secret('OWNER_DAILY_CAP') or 10)}, 429)
     p = None
     if b.get('preview_id'):
         p = core.db().execute("SELECT * FROM previews WHERE id=? AND status='done'", (str(b.get('preview_id') or ''),)).fetchone()
@@ -588,6 +1047,8 @@ async def api_order_create(r):
         else:
             key = core.source_key(source_url)
             placeholder = {'profile': {'business_name': key.split(':', 1)[-1]}, 'images': [], 'pending_autofill': True}
+        if icp_ctx:
+            placeholder['profile'] = _apply_icp_to_profile(placeholder.get('profile') or {}, icp_ctx)
         core.db().execute('INSERT INTO businesses(id,customer_id,source_url,source_key,profile,assets,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)',
                           (bid, cust, source_url, key, json.dumps(placeholder, ensure_ascii=False), '[]', core.now(), core.now()))
         biz = core.db().execute('SELECT * FROM businesses WHERE id=?', (bid,)).fetchone()
@@ -692,8 +1153,9 @@ async def api_order_get(r):
     account = current_account(r)
     own_order = bool(account and core.db().execute('SELECT 1 FROM customers WHERE id=? AND account_id=?',
                                                    (o['customer_id'], account['id'])).fetchone())
+    shown_name = ((pkg.get('icp_context') or {}).get('business_name') or biz['profile'].get('business_name'))
     d = {'ok': True, 'id': o['id'], 'status': o['status'], 'internal_demo': o['kind'] == 'internal_demo', 'package': {'id': o['package'], 'name': pkg['name'], 'lines': pkg.get('lines')},
-         'amount_label': core.rupiah(o['amount_idr']), 'business_name': biz['profile'].get('business_name'),
+         'amount_label': core.rupiah(o['amount_idr']), 'business_name': shown_name,
          'pay_provider': o['pay_provider'], 'expires_at': o['pay_expires_at'], 'progress': json.loads(o['progress']) if o['progress'] else None,
          'queue_ahead': None,
          'source_recovery_available': source_failed,
@@ -1232,8 +1694,6 @@ async def api_credits_me(r):
               'costs': credits.costs(), 'history': credits.history(email, 30)})
 
 async def api_credits_checkout(r):
-    if not (credits.enabled() and payments.dodo_enabled()):
-        return J({'ok': False, 'error': 'Credit packs are not available right now.'}, 503)
     try:
         b = await r.json()
         if not isinstance(b, dict):
@@ -1242,6 +1702,29 @@ async def api_credits_checkout(r):
         return J({'ok': False, 'error': 'Invalid request'}, 400)
     if str(b.get('website') or '').strip():
         return J({'ok': False, 'error': 'Request rejected.'}, 400)
+    owner, deny = resolve_owner_checkout(r, b, owner_account(r))
+    if deny:
+        return deny
+    if owner:
+        credits.ensure_schema()
+        pk = credits.pack(str(b.get('pack_id') or ''))
+        if not pk:
+            return J({'ok': False, 'error': 'Unknown pack.'}, 400)
+        if owner_orders_last_day() >= int(core.secret('OWNER_DAILY_CAP') or 10):
+            return J({'ok': False, 'error': 'Owner test order limit reached (max %s per 24 hours).' % (core.secret('OWNER_DAILY_CAP') or 10)}, 429)
+        since = core.now() - 86400
+        granted_n = core.db().execute("SELECT COUNT(*) FROM credit_purchases WHERE pay_ref LIKE 'owner-password:%' AND created_at>?", (since,)).fetchone()[0]
+        if granted_n >= int(core.secret('OWNER_DAILY_CAP') or 10):
+            return J({'ok': False, 'error': 'Owner test order limit reached (max %s per 24 hours).' % (core.secret('OWNER_DAILY_CAP') or 10)}, 429)
+        try:
+            pur = credits.grant_owner_pack(owner['email'], pk['id'], request_utm(r, b) or None)
+        except Exception:
+            return J({'ok': False, 'error': 'Checkout could not be created, please try again in a moment.'}, 502)
+        resp = J({'ok': True, 'purchase_id': pur['id'], 'granted': True, 'url': '/mulai/credits', 'credits': pur['credits']})
+        _set_wallet_cookie(resp, pur)
+        return resp
+    if not (credits.enabled() and payments.dodo_enabled()):
+        return J({'ok': False, 'error': 'Credit packs are not available right now.'}, 503)
     lang = 'en'  # English-only shop (27 Nov 2026)
     pk = credits.pack(str(b.get('pack_id') or ''))
     if not pk:
@@ -1321,6 +1804,7 @@ def make_app():
     for _p in ID_REDIRECTS:
         app.router.add_get(_p, p_id_redirect)
     app.router.add_get('/mulai/id/{rest:.*}', p_id_redirect)
+    app.router.add_get('/mulai/cdn/{key:.+}', p_cdn)
     app.router.add_get('/mulai/demo/{slug}/', p_demo_site)
     app.router.add_get('/mulai/demo/{slug}/{fn}', p_demo_site)
     app.router.add_get('/mulai/staging', p_mulai_staging)
@@ -1343,6 +1827,9 @@ def make_app():
     app.router.add_post('/api/shop/auth/verify', api_auth_verify)
     app.router.add_post('/api/shop/auth/logout', api_auth_logout)
     app.router.add_get('/api/shop/account', api_account)
+    app.router.add_post('/api/shop/campaign', api_campaign_create)
+    app.router.add_get('/api/shop/campaign/{id}', api_campaign_get)
+    app.router.add_post('/api/shop/campaign/{id}/action', api_campaign_action)
     app.router.add_post('/api/shop/preview', api_preview_create)
     app.router.add_get('/api/shop/preview/{id}', api_preview_get)
     app.router.add_get('/api/shop/preview/{id}/img/{fn}', api_preview_img)

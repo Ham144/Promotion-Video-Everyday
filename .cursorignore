@@ -20,3 +20,4 @@ backup-*/
 .proxy-key
 *.key
 *.pem
+*.zip

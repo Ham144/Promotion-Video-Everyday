@@ -44,7 +44,8 @@ UTM = {'utm_source': 'facebook', 'utm_medium': 'paid', 'utm_campaign': 'video49'
 
 def body(**extra):
     b = {'selection': {'poster': 0, 'carousel': 0, 'shorts': ['bofu']}, 'url': 'https://example.com', 'email': 'buyer@example.com',
-         'captcha_id': 'x', 'captcha_answer': '1'}
+         'captcha_id': 'x', 'captcha_answer': '1',
+         'icp_context': {'icp': 'local_ecom', 'output_formats': ['video'], 'business_name': 'Example'}}
     b.update(extra)
     return b
 

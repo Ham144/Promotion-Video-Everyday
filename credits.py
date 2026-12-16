@@ -137,6 +137,23 @@ def get_purchase(pid):
     return dict(r) if r else None
 
 
+def grant_owner_pack(email, pack_id, utm=None):
+    """Zero-revenue pack for a verified owner checkout password. Credits are real; the row is not a paid sale."""
+    p = pack(pack_id)
+    if not p:
+        raise CreditError('unknown pack')
+    email = norm_email(email)
+    pid = new_purchase_id()
+    now = core.now()
+    core.db().execute('''INSERT INTO credit_purchases(id,email,pack_id,credits,usd_cents,status,pay_provider,pay_ref,lang,is_test,utm,created_at,updated_at)
+                         VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)''',
+                      (pid, email, p['id'], int(p['credits']), 0, 'pending', 'internal', 'owner-password:' + pid, 'en', 1,
+                       json.dumps(utm, ensure_ascii=False) if utm else None, now, now))
+    grant_purchase(pid, 'owner-password')
+    core.log(pid, 'OWNER PASSWORD credit pack %s credits=%d amount=0' % (p['id'], int(p['credits'])))
+    return get_purchase(pid)
+
+
 def grant_purchase(pid, payment_id=None):
     """Mark the purchase paid and add its credits exactly once. -> True when this call granted."""
     def run(db):

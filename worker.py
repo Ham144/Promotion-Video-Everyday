@@ -63,6 +63,11 @@ def process(job):
             core.db().execute('UPDATE orders SET progress=?, updated_at=? WHERE id=?',
                               (json.dumps({'step': 'Membaca informasi bisnis', 'done': 0, 'total': 1}), core.now(), o['id']))
             af = asyncio.run(autofill.collect(biz['source_url']))
+            snap = json.loads(o['package_snapshot'] or '{}')
+            icp_ctx = snap.get('icp_context')
+            if icp_ctx and isinstance(af.get('profile'), dict):
+                import icp
+                af['profile'] = icp.apply_to_profile(af['profile'], icp_ctx)
             core.db().execute('UPDATE businesses SET profile=?, assets=?, updated_at=? WHERE id=?',
                               (json.dumps(af, ensure_ascii=False), json.dumps(af.get('images', [])), core.now(), biz['id']))
         zpath, summary = gen.run_order(o)

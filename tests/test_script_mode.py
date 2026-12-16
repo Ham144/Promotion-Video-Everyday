@@ -92,8 +92,8 @@ class Api(unittest.TestCase):
         self.orig = (app.captcha_ok, app.run_preview, core.remaining_usd, core.checkout_available, payments.Dodo._req, app.autofill._bot)
         app.captcha_ok = lambda *a: (True, '')
         self.started = []
-        async def fake_run(pid, url, email, script=None):
-            self.started.append((pid, url, script))
+        async def fake_run(pid, url, email, script=None, icp_ctx=None):
+            self.started.append((pid, url, script, icp_ctx))
         app.run_preview = fake_run
         core.remaining_usd = lambda: 99.0
         core.checkout_available = lambda: True
@@ -114,11 +114,20 @@ class Api(unittest.TestCase):
     def body(self, **kw):
         b = {'email': 'pethalvoid+scripttest@gmail.com', 'captcha_id': 'x', 'captcha_answer': '1'}; b.update(kw); return b
 
-    def test_link_mode_unchanged_and_script_ignored(self):
+    def test_link_only_preview_without_brief_is_rejected(self):
         r = run(app.api_preview_create(Req(self.body(url='https://example.com', script='Scene 1: x'))))  # no input_mode -> link
-        d = json.loads(r.text); self.assertTrue(d['ok'])
+        d = json.loads(r.text); self.assertFalse(d['ok']); self.assertIn('brief', d['error'].lower())
+        self.assertEqual(self.started, [])
+
+    def test_brief_preview_ignores_script_unless_script_mode(self):
+        import time
+        token = app.form_token_new(); time.sleep(3.1)
+        r = run(app.api_preview_create(Req(self.body(url='https://example.com', script='Scene 1: x', form_token=token,
+                                                    icp_context={'icp': 'local_ecom', 'output_formats': ['static'], 'business_name': 'Ember Oak'}))))
+        d = json.loads(r.text); self.assertTrue(d['ok'], d)
         self.assertIsNone(core.db().execute('SELECT script FROM previews').fetchone()['script'])
         self.assertIsNone(self.started[0][2])
+        self.assertEqual(self.started[0][3]['output_formats'], ['static'])
 
     def test_script_only_preview_with_photo(self):
         r = run(app.api_preview_create(Req(self.body(url='', input_mode='script', script=SCRIPT, business_name='Bean There', photos=[png_data_url()]))))
@@ -166,7 +175,8 @@ class Api(unittest.TestCase):
             def _af_is_ig_input(self, s): return False
             def _af_check_url(self, s): return True
         app.autofill._bot = lambda: FB()
-        r = run(app.api_order_create(Req(self.body(url='https://example.com', selection={'poster': 0, 'carousel': 1, 'shorts': []}, pay_method='card'))))
+        r = run(app.api_order_create(Req(self.body(url='https://example.com', selection={'poster': 0, 'carousel': 1, 'shorts': []}, pay_method='card',
+                                                   icp_context={'icp': 'local_ecom', 'output_formats': ['carousel'], 'business_name': 'Example'}))))
         d = json.loads(r.text); self.assertTrue(d['ok'], d)
         o = core.db().execute('SELECT * FROM orders WHERE id=?', (d['order_id'],)).fetchone()
         snap = json.loads(o['package_snapshot'])

@@ -264,7 +264,8 @@ class Pages(Base):
             self.assertNotIn('<!--CREDITS_JS', h)
         self.assertIn("RC_LANG='en'", en); self.assertIn("RC_LANG='id'", idp)
         self.assertIn('Credits never expire', en); self.assertIn('tidak pernah hangus', idp)
-        self.assertIn('content="Paste your website or Instagram link and get 3 free watermarked samples. Credit packs from $9', en)
+        self.assertIn('Credit packs from $9', en)
+        self.assertIn('Create Marketing Content That Fits', en)
         self.assertIn('Credits never expire', app.page('credits.html')); self.assertIn('tidak pernah hangus', app.page('credits.html'))
 
     def test_routes_live_under_mulai_prefix(self):

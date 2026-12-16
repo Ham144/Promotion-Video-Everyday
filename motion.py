@@ -109,8 +109,9 @@ def _ahash(path):
 SMALL_TEXT_WORDS = 2  # v7: photos with 1-2 OCR words (logo, small label) are usable; ranked below clean photos
 
 
-def photo_check(path, label=''):
-    """-> dict(ok, reason, w, h, text_words). Cached next to the photo (keyed by size+mtime)."""
+def photo_check(path, label='', mode='classic'):
+    """-> dict(ok, reason, w, h, text_words). Cached next to the photo (keyed by size+mtime).
+    mode='native' keeps landscape product/place photos for a 9:16 crop and allows short packaging labels."""
     try:
         st = os.stat(path)
     except OSError:
@@ -143,17 +144,19 @@ def photo_check(path, label=''):
         reason = 'label:' + label[:30]
     elif min(w, h) < 480:
         reason = 'too small'
-    elif w / float(h) > 1.3 or w / float(h) < 0.4:
+    elif mode == 'native' and (w / float(h) > 2.6 or w / float(h) < 0.35):
+        reason = 'aspect'
+    elif mode != 'native' and (w / float(h) > 1.3 or w / float(h) < 0.4):
         reason = 'aspect'
     elif words is None:
         reason = ''  # OCR unavailable: rely on label/size rules only
-    elif len(words) > SMALL_TEXT_WORDS:
+    elif len(words) > (10 if mode == 'native' else SMALL_TEXT_WORDS):
         reason = 'burned-in text: ' + ' '.join(words[:5])  # text-heavy (menus, flyers, memes); small labels are allowed
     res.update(ok=not reason, reason=reason)
     return res
 
 
-def photo_catalog(biz, limit=8, min_photos=2):
+def photo_catalog(biz, limit=8, min_photos=2, mode='classic'):
     """Real brand photos ranked (not just filtered): clean photos first (input order = upstream quality rank), then photos
     with small text; text-heavy ones only as a last resort so a brand never ends up with zero photos. Label/size/aspect
     rejects and near-duplicates are never used."""
@@ -162,7 +165,7 @@ def photo_catalog(biz, limit=8, min_photos=2):
     for order_i, path in enumerate(biz.get('images') or []):
         if not path or not os.path.isfile(path):
             continue
-        chk = photo_check(path, labels.get(path, ''))
+        chk = photo_check(path, labels.get(path, ''), mode=mode)
         hsh = chk.get('ahash') or 0
         if 'w' not in chk or any(bin(hsh ^ o).count('1') <= 6 for o in hashes):
             continue
@@ -867,7 +870,46 @@ def spec_system(funnel, profile, cfg, style, photos, clip_allowed, recent, langu
             '"caption": Reels caption 300-500 chars ending with the profile CTA contact, no hashtags, "hashtags": 5-8}. '
             % (style['hook_style'], cat, 'yes' if clip_allowed else 'no', 'yes - include exactly one website beat' if site else 'none (do not use website)', avoid,
                'English' if profile.get('content_language') == 'en' else 'Indonesian', style['hook_style'])
-            + rules + language_rule)
+            + rules + language_rule + _icp_direction(profile))
+
+
+def visual_path(profile):
+    """saas = ICP A UI/screenshot path. local = ICP B product/place photo path. Legacy orders follow the business."""
+    icp = ((profile or {}).get('icp_context') or {}).get('icp')
+    if icp == 'saas':
+        return 'saas'
+    if icp == 'local_ecom':
+        return 'local'
+    return 'saas' if is_software(profile or {}) else 'local'
+
+
+def _icp_direction(profile):
+    """Creative direction for the dual-ICP workflows. Empty for legacy orders."""
+    ctx = (profile or {}).get('icp_context') or {}
+    icp = ctx.get('icp')
+    obj = ctx.get('objective') or ''
+    path = visual_path(profile)
+    common = ('\nNATIVE VIDEO: look is native. Second 0 shows the real product, place, or UI. '
+              'Use one karaoke caption and at most one small fact pill. No icon X/check scenes, no stacked poster headlines, no follow/save CTA. '
+              'Each visual cut is about 2.5-2.8 seconds. A VO sentence longer than that is split later on word timestamps.')
+    if path == 'saas' or icp == 'saas':
+        kind = {
+            'showcase': 'Product demo: show the real interface and the task being done.',
+            'explain': 'Walkthrough: one real workflow on the real screens.',
+            'launch': 'Launch: what shipped, who it is for, and the real next step.',
+            'promote': 'Promo that still demonstrates the product.',
+            'authority': 'A clear point of view, still grounded in the real product.',
+            'outreach': 'Value first, no hard sell.',
+        }.get(obj, 'SaaS product demo or walkthrough.')
+        return (common + '\nICP A DIRECTION: %s Open on a real website or uploaded screenshot when SITE SCREENS are available. '
+                'Focal zoom may highlight the part the VO names. Do not invent UI, dashboards, metrics, or customer results. '
+                'If there is no screenshot, say the product visual is unavailable. Tone stays specific and anti-hype.' % kind)
+    if path == 'local' or icp == 'local_ecom':
+        return (common + '\nICP B DIRECTION: native 9:16 promo. Open on a real product, place, or service photo when the PHOTO CATALOG has one. '
+                'Crop landscape photos to 9:16. Use a price, hours, or offer pill only when that fact is in the profile. '
+                'Review bubbles only from pasted customer reviews. CTA follows the offer (shop, book, order), never follow/save. '
+                'Do not fabricate reviews or customer identities.')
+    return common
 
 
 _DANGLING = {'tanpa', 'dan', 'dari', 'untuk', 'dengan', 'yang', 'di', 'ke', 'atau', 'serta', 'and', 'or', 'with', 'without', 'for',
@@ -1046,6 +1088,13 @@ def build_spec(order, biz, funnel, topic, m, photos, clip_allowed, style, recent
         if script:
             spec = script_structure_fix(spec, p)
         spec.update({k: style[k] for k in ('palette_style', 'background', 'pace')})
+        direction = p.get('creative_direction') if isinstance(p.get('creative_direction'), dict) else {}
+        if direction.get('palette_style') in PALETTE_STYLES:
+            spec['palette_style'] = direction['palette_style']
+        if direction.get('pace') in PACES:
+            spec['pace'] = direction['pace']
+        if direction.get('hook_style') in HOOK_STYLES:
+            spec['hook_style'] = direction['hook_style']
         cands.append(spec)
         spec['hook_style'] = spec.get('hook_style') if spec.get('hook_style') in HOOK_STYLES else style['hook_style']
         errors = validate_spec(spec, ctx)
@@ -1340,14 +1389,22 @@ def site_visuals(biz, wd, log=None):
         return {}, []
     meta = {}
     for sh in cap.get('shots') or []:
-        key = ('m_' if sh['device'] == 'mobile' else 'd_') + ('full' if sh['kind'] == 'full' else 'hero')
+        prefix = 'm_' if sh['device'] == 'mobile' else 'd_'
+        if sh.get('kind') == 'full':
+            suffix = 'full'
+        elif sh.get('kind') == 'scroll':
+            suffix = 's%d' % int(sh.get('index') or 1)
+        else:
+            suffix = 'hero'
+        key = prefix + suffix
         try:
             with Image.open(sh['path']) as im:
                 w, h = im.size
         except Exception:
             continue
         meta[key] = {'id': 'site_' + key, 'path': sh['path'], 'w': w, 'h': h}
-    extra = [(im['path'], _s(im.get('alt')) or 'website photo') for im in cap.get('images') or [] if not im.get('src', '').endswith('.svg')]
+    extra = [(im['path'], _s(im.get('alt')) or 'website photo') for im in cap.get('images') or []
+             if not im.get('src', '').endswith('.svg') and not re.search(r'logo|favicon|icon', '%s %s' % (im.get('src') or '', im.get('alt') or ''), re.I)]
     if log:
         log('site capture %s: %d screenshots, %d site images%s' % (re.sub(r'^https?://', '', url)[:60], len(meta), len(extra),
                                                                       (' (%s)' % cap['error']) if cap.get('error') else ''))
@@ -1504,7 +1561,19 @@ def render_short(order, biz, ctx, idx, n, funnel, topic, m, llm_fn=None, log=Non
     if site_imgs:  # real images from the customer's own site join the photo catalog (same text/size/aspect rules)
         biz = dict(biz, images=list(biz.get('images') or []) + [x[0] for x in site_imgs],
                    image_sources=list(biz.get('image_sources') or []) + [{'path': x[0], 'label': x[1]} for x in site_imgs])
-    photos = photo_catalog(biz)
+    photos = photo_catalog(biz, mode='native' if visual_path(p) == 'local' else 'classic')
+    if visual_path(p) == 'saas':
+        try:
+            from PIL import Image
+            for i, path in enumerate(gen.uploaded_photos(biz)):
+                try:
+                    with Image.open(path) as im:
+                        w, h = im.size
+                except Exception:
+                    continue
+                site_meta['upload_%d' % i] = {'id': 'site_upload_%d' % i, 'path': path, 'w': w, 'h': h}
+        except Exception as e:
+            log('uploaded screenshots skipped: %s' % type(e).__name__, 'warn')
     clip_allowed = int(m.get('ai_clips_per_video', 1)) > 0 and bool(MC.get('allow_clip', True))
     if clip_allowed and site_meta and is_software(p):
         clip_allowed = False  # software/SaaS: real screenshot mock scenes beat generic AI b-roll
@@ -1529,7 +1598,7 @@ def render_short(order, biz, ctx, idx, n, funnel, topic, m, llm_fn=None, log=Non
         json.dump(spec, open(spec_p, 'w'), ensure_ascii=False, indent=1)
     if spec.get('look') not in LOOKS:
         spec['look'] = look_for(spec, recent, seed)
-        json.dump(spec, open(spec_p, 'w'), ensure_ascii=False, indent=1)
+    json.dump(spec, open(spec_p, 'w'), ensure_ascii=False, indent=1)
     # --- optional Veo-lite clip, only for the footage beat it illustrates
     clip_src = os.path.join(workdir, 'ai_clip.mp4')
     clip_info = None
@@ -1598,10 +1667,13 @@ def render_short(order, biz, ctx, idx, n, funnel, topic, m, llm_fn=None, log=Non
         if b['type'] == 'showcase' and b.get('variant') == 'full' and any(x in text_ids for x in b.get('photos') or []):
             b['fit'] = 'contain'
     site_props = {}
-    if any(b['type'] == 'website' for b in beats):
+    if site_meta and (spec.get('look') == 'native' or any(b['type'] == 'website' for b in beats)):
         for key, sm in site_meta.items():
             files['photos'][sm['id']] = sm['path']
             site_props[key] = {'id': sm['id'], 'w': sm['w'], 'h': sm['h']}
+    if spec.get('look') == 'native':
+        for ph in photos:
+            files['photos'].setdefault(ph['id'], ph['path'])
     clip_frames = None
     if os.path.isfile(clip_src) and any(b['type'] == 'footage' for b in beats):
         files['clip'] = clip_src
@@ -1612,7 +1684,8 @@ def render_short(order, biz, ctx, idx, n, funnel, topic, m, llm_fn=None, log=Non
         globalize_beats(beats)
     props = {'lang': lang, 'beats': beats, 'palette': palette, 'brand': {'name': _s(p.get('business_name')), 'handle': _s(p.get('handle')), 'site': site_host},
              'captions': captions, 'backgroundStyle': spec.get('background') or 'blobs', 'seed': seed % 1000,
-             'assets': {'clipFrames': clip_frames}, 'look': spec.get('look') or 'device', 'siteMeta': site_props}
+             'assets': {'clipFrames': clip_frames}, 'look': spec.get('look') or 'device', 'siteMeta': site_props,
+             'visualPath': visual_path(p)}
     if explainer:
         props['mode'] = 'explainer'
     silent = os.path.join(workdir, 'motion_visual.mp4')

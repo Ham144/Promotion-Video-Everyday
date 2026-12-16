@@ -3,7 +3,7 @@
    Inert when /api/shop/config has no credits (config credits.enabled=false or Dodo off): the per-item card checkout stays as is. */
 (function(){
 const L='en';/* English-only shop (27 Nov 2026) */
-const T={en:{credits:'credits',popular:'MOST POPULAR',buy:'Buy',per:'≈ {v} per video',eq:{starter:'2 videos + 1 carousel, or 6 carousels',growth:'6 videos, or 15 carousels',agency:'20 videos, or 50 carousels'},
+const T={en:{credits:'credits',popular:'MOST POPULAR',buy:'Buy',per:'≈ {v} per video',eq:{starter:'2 videos + 1 image pack, or 6 image or copy packs',growth:'6 videos, or 15 image or copy packs',agency:'20 videos, or 50 image or copy packs'},
   email:'Email for your credits',go:'Continue to secure checkout',going:'Opening secure checkout…',err:'Checkout could not be created, please try again.',
   payCr:'Pay with credits',payCard:'Pay by card',costs:'This order costs <b>{c} credits</b>.',bal:'Your balance: <b>{b} credits</b> ({e}).',
   noWallet:'Have credits? Open the wallet link from your purchase, or <a href="/login?next=/mulai/credits">sign in with your email</a>.',
@@ -23,13 +23,18 @@ function packs(){const box=q('#cr_packs');if(!box)return;if(!C){const s=q('#cr_s
  box.innerHTML=C.packs.map(p=>'<div class="pcard crp'+(p.popular?' hot':'')+'">'+(p.popular?'<small>'+T.popular+'</small>':'<small>&nbsp;</small>')+'<b>'+esc(p.name)+'</b><div class="pp">'+$u(p.usd_cents)+idr(p)+'</div>'+
   '<div class="crn">'+p.credits+' '+T.credits+'</div><p>'+esc(T.eq[p.id]||'')+'<br><span class="crs">'+fm(T.per,{v:$u(Math.round(p.usd_cents*C.costs.short/p.credits))})+'</span></p>'+
   '<button type="button" class="btn '+(p.popular?'primary':'')+' crbuy" data-p="'+esc(p.id)+'">'+T.buy+' '+esc(p.name)+' · '+$u(p.usd_cents)+'</button></div>').join('');
- const cc=q('#cr_costs');if(cc)cc.textContent=fm(L==='id'?'Carousel {b} kredit · Video {c} kredit':'Carousel {b} credits · Video {c} credits',{a:C.costs.poster,b:C.costs.carousel,c:C.costs.short});
+ const cc=q('#cr_costs');if(cc)cc.textContent=fm(L==='id'?'Paket gambar atau copy {b} kredit · Video {c} kredit':'Image or copy pack {b} credits · Video {c} credits',{a:C.costs.poster,b:C.costs.carousel,c:C.costs.short});
  box.querySelectorAll('.crbuy').forEach(b=>b.onclick=()=>openBuy(b.dataset.p))}
 function openBuy(id){PACK=C.packs.find(p=>p.id===id);const f=q('#cr_buy');if(!f||!PACK)return;f.hidden=false;
  q('#cr_pick').textContent=fm(T.bought,{n:PACK.name,k:PACK.credits,p:$u(PACK.usd_cents)});const e=q('#cr_email');if(e&&!e.value&&ME)e.value=ME.email;q('#cr_go').textContent=T.go+' · '+$u(PACK.usd_cents);f.scrollIntoView({behavior:'smooth',block:'center'})}
+function ownerPw(){let el=q('#cr_owner_pw');if(el)return el;el=document.createElement('input');el.id='cr_owner_pw';el.type='password';el.maxLength=200;el.autocomplete='current-password';el.placeholder='Owner password';el.hidden=true;
+ el.style.cssText='width:100%;min-height:46px;margin:8px 0;padding:10px 12px;border:1px solid #cbd5e1;border-radius:12px;font:inherit;box-sizing:border-box';
+ const form=q('#cr_form'),btn=q('#cr_go');if(form&&btn)form.insertBefore(el,btn);return el}
 async function buy(ev){ev.preventDefault();if(!PACK)return;const b=q('#cr_go'),m=q('#cr_err');m.textContent='';b.disabled=true;b.textContent=T.going;
- try{const r=await fetch('/api/shop/credits/checkout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pack_id:PACK.id,email:q('#cr_email').value,website:(q('#cr_hp')||{}).value||'',lang:L,utm:(window.rachelUtm?window.rachelUtm():{})})});
-  const d=await r.json();if(!d.ok)throw d.error||T.err;try{window.fbq&&fbq('track','InitiateCheckout',{value:PACK.usd_cents/100,currency:'USD',content_name:'credits_'+PACK.id},{eventID:'icc-'+d.purchase_id})}catch(x){}
+ try{const r=await fetch('/api/shop/credits/checkout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pack_id:PACK.id,email:q('#cr_email').value,website:(q('#cr_hp')||{}).value||'',lang:L,owner_password:(ownerPw().value||''),utm:(window.rachelUtm?window.rachelUtm():{})})});
+  const d=await r.json();if(d.owner_password_required){const pw=ownerPw();pw.hidden=false;pw.style.display='block';pw.focus();throw d.error||'Enter the owner password.'}
+  if(!d.ok)throw d.error||T.err;if(d.granted){location.href=d.url||'/mulai/credits';return}
+  try{window.fbq&&fbq('track','InitiateCheckout',{value:PACK.usd_cents/100,currency:'USD',content_name:'credits_'+PACK.id},{eventID:'icc-'+d.purchase_id})}catch(x){}
   setTimeout(()=>location.href=d.checkout_url,300)}catch(x){m.textContent=typeof x==='string'?x:T.err;b.disabled=false;b.textContent=T.go+' · '+$u(PACK.usd_cents)}}
 function cost(){if(!C||typeof SEL==='undefined')return 0;return SEL.poster*C.costs.poster+SEL.carousel*C.costs.carousel+SEL.shorts.length*C.costs.short}
 window.creditsRender=function(){const box=q('#cr_pay'),btn=q('#buy');if(!box||!btn)return;if(!C){box.hidden=true;window.RACHEL_PAY='card';return}box.hidden=false;

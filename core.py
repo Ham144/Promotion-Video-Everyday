@@ -352,6 +352,14 @@ def gen_video_clip(model, prompt, kind, ref, duration=6, first_frame_url=None, r
 def price_selection(sel, enforce_min=True):
     """Server-side price for a builder selection. -> (snapshot dict, error str|None)."""
     c = cfg(); P = c['pricing']
+    sel = dict(sel or {})
+    # Dual-ICP formats (carousel/screenshot/static/review/copy/video) map onto the existing SKUs
+    # only when the client did not already send poster/carousel/shorts counts.
+    if sel.get('output_formats') and not int(sel.get('poster') or 0) and not int(sel.get('carousel') or 0) and not (sel.get('shorts') or []):
+        import icp
+        mapped = icp.selection_from_formats(sel.get('output_formats'))
+        sel['carousel'] = mapped['carousel']
+        sel['shorts'] = mapped['shorts']
     try:
         poster = int(sel.get('poster') or 0); carousel = int(sel.get('carousel') or 0)
     except (TypeError, ValueError):

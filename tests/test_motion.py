@@ -183,6 +183,18 @@ class RepairAndFallback(unittest.TestCase):
         with self.assertRaises(gen.BudgetWait):
             self.run_build(wait)
 
+    def test_native_fallback_paths_differ(self):
+        saas = dict(RACHEL, content_language='en', icp_context={'icp': 'saas', 'objective': 'explain'})
+        local = dict(KULNING, content_language='en', icp_context={'icp': 'local_ecom', 'objective': 'promote'})
+        photos = [{'id': 'p1', 'path': '/x', 'orient': 'landscape', 'label': 'tin'}]
+        style = motion.pick_style([], random.Random(1))
+        a = motion.fallback_spec(saas, 'mofu', self.topic, [], style, random.Random(1), site_screens=True)
+        b = motion.fallback_spec(local, 'mofu', self.topic, photos, style, random.Random(1), site_screens=True)
+        self.assertEqual(a['beats'][1]['type'], 'website')
+        self.assertEqual(b['beats'][1]['type'], 'showcase')
+        self.assertEqual(motion.visual_path(saas), 'saas')
+        self.assertEqual(motion.visual_path(local), 'local')
+
     def test_fallback_spec_valid_for_various_profiles(self):
         for prof in (RACHEL, KULNING, MINIMAL, dict(RACHEL, content_language='en')):
             for seed in range(6):
@@ -308,6 +320,8 @@ class PhotoFilter(unittest.TestCase):
         self.assertFalse(motion.photo_check(self.img('b.jpg', (300, 300)))['ok'])
         self.assertFalse(motion.photo_check(self.img('c.jpg', (1600, 650)))['ok'])
         self.assertTrue(motion.photo_check(self.img('d.jpg'))['ok'])
+        self.assertTrue(motion.photo_check(self.img('wide.jpg', (1600, 900)), mode='native')['ok'])
+        self.assertFalse(motion.photo_check(self.img('wide.jpg', (1600, 900)))['ok'])
 
     @unittest.skipUnless(shutil.which('tesseract'), 'tesseract not installed')
     def test_burned_in_text_rejected(self):
