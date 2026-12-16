@@ -88,6 +88,12 @@ def _image_accent(paths):
     return tuple(min(255, v) for v in c) if n >= 60 else None
 
 
+def _label(s, n=22):
+    """Site CTA text as a button label: whole and short, else '' (the scene uses its own label). Never a mid-word cut."""
+    s = ' '.join(str(s or '').split())
+    return s if 0 < len(s) <= n else ''
+
+
 def brand_style(parts_cap, palette, path):
     """-> props.brandStyle: theme (night/studio), accent from the site's real CTA colour, fonts mapped from the site's CSS."""
     b = (parts_cap or {}).get('brand') or {}
@@ -107,7 +113,7 @@ def brand_style(parts_cap, palette, path):
              'fontHead': font_key(b.get('font_head')), 'fontBody': font_key(b.get('font_body')),
              'headWeight': int(b.get('weight_head') or 700) if str(b.get('weight_head') or '').isdigit() else 700,
              'cta': {'bg': _hex(cta_bg) if cta_bg else accent, 'color': _hex(_rgb(cta.get('color')) or (255, 255, 255)),
-                     'radius': float(cta.get('radius') or 999), 'text': (cta.get('text') or '')[:32]}}
+                     'radius': float(cta.get('radius') or 999), 'text': _label(cta.get('text'))}}
     if style['fontBody'] in ('Fraunces', 'InstrumentSerif', 'Lora', 'PlayfairDisplay', 'DMSerifDisplay', 'CormorantGaramond'):
         style['fontBody'] = 'InterTight'
     return style
