@@ -1,0 +1,25 @@
+[Unit]
+Description=RACHEL shop generation worker (single job at a time; video render one at a time)
+After=network-online.target
+
+[Service]
+User=ubuntu
+WorkingDirectory=/home/ubuntu/rachel-shop
+Environment=SHOP_ENV_FILE=/home/ubuntu/rachel-shop/shop.env
+ExecStart=/home/ubuntu/rachel-shop/venv/bin/python worker.py
+Restart=always
+RestartSec=10
+KillSignal=SIGTERM
+TimeoutStopSec=30
+Slice=rachel-shop.slice
+MemoryHigh=1200M
+MemoryMax=1500M
+MemorySwapMax=256M
+CPUQuota=150%
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+TasksMax=64
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,6 @@
+	# --- rachel-shop (self-serve) BEGIN ---
+	@rachelshop path /mulai /mulai/* /api/shop/* /order/* /dl/*
+	handle @rachelshop {
+		reverse_proxy 127.0.0.1:8105
+	}
+	# --- rachel-shop (self-serve) END ---

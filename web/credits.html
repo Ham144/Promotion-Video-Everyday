@@ -1,0 +1,57 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rachel credits — packs from $9, credits never expire</title><meta name="description" content="Rachel credit packs: Starter $9 = 120 credits, Growth $19 = 300 credits, Agency $49 = 1000 credits. Carousel 20, video 50 credits. Credits never expire, no subscription.">
+<link rel="canonical" href="https://sahira.pethalvoid.com/mulai/credits"><style>/*CSS*/
+.pgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:12px 0}.pcard{background:#fff;border:1px solid #e2e8f0;border-radius:17px;padding:18px}.pcard.hot{border:2px solid #2563eb;box-shadow:4px 4px 0 #0f172a}.pcard small{color:#1d4ed8;font-weight:800;letter-spacing:.08em}.pcard b{display:block;font-size:1.1rem}.pp{font-size:2rem;font-weight:800;margin:4px 0}.pcard p{font-size:.85rem;color:#475569}@media(max-width:700px){.pgrid{grid-template-columns:1fr}}
+.crn{font-weight:800;color:#1d4ed8;font-size:1.05rem}.crs{font-size:.8rem;color:#64748b}.crp .btn{width:100%;margin-top:10px;text-align:center}.crx{font-size:.95rem;color:#64748b;font-weight:600}.crcost{font-size:.9rem;color:#475569;margin:6px 0 0}
+#cr_buy{background:#fff;border:2px solid #2563eb;border-radius:16px;padding:14px;margin:12px 0}#cr_form{display:flex;gap:8px;flex-wrap:wrap}#cr_email{flex:1;min-width:200px;min-height:46px;padding:10px 12px;border:1px solid #cbd5e1;border-radius:12px;font:inherit;box-sizing:border-box}#cr_err{color:#b91c1c;font-size:.9rem;margin-top:6px;width:100%}
+.big{font-size:2.6rem;font-weight:800;line-height:1.1}.wl{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.wl input{flex:1;min-width:220px;min-height:44px;padding:8px 10px;border:1px solid #cbd5e1;border-radius:10px;font:inherit;font-size:.85rem;background:#f8fafc}
+.hist{width:100%;border-collapse:collapse;font-size:.88rem}.hist td{padding:7px 4px;border-bottom:1px dashed #e2e8f0}.hist td.n{text-align:right;font-weight:800;white-space:nowrap}.plus{color:#14532d}.minus{color:#9f1239}.okbox{background:#f4fff7;border:2px solid #bfe6cb}.warn{font-size:.85rem;color:#7a5200;background:#fff7dc;border-radius:10px;padding:8px 10px}.linkbtn{border:0;background:none;color:var(--muted);font:inherit;cursor:pointer;padding:0;text-decoration:underline}
+</style><meta name="robots" content="index,follow"><link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" type="image/png" sizes="32x32" href="/mulai/static/favicon-32.png?v=1"><link rel="icon" type="image/png" sizes="192x192" href="/mulai/static/icon-192.png?v=1"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="theme-color" content="#0A1020"></head><body><div class="wrap shop">
+<nav><a class="logo" href="/" aria-label="Sahira home"><img class="logo-wm" src="/mulai/static/sahira-wordmark.png?v=1" alt="Sahira" width="106" height="38"></a><span><a class="muted" id="nav_make" href="/mulai#order">Create content</a><a id="nav_lang" hidden></a></span></nav>
+<span class="eyebrow" id="eb">Rachel credits</span><h1 id="h1">Credit packs. <span class="hl">Credits never expire.</span></h1>
+<p class="lead" id="lead">Pay once, then spend credits on any mix of short videos and carousels. No subscription, nothing renews.</p>
+<div id="purchase"></div>
+<div id="wallet"></div>
+<section class="pricing" id="pricing"><div id="cr_section"><div class="pgrid" id="cr_packs"></div><p class="crcost"><span id="cr_costs"></span></p>
+<div id="cr_buy" hidden><p id="cr_pick" style="margin:0 0 8px;font-weight:700"></p><form id="cr_form" autocomplete="on"><input id="cr_email" type="email" required maxlength="200" placeholder="Email" aria-label="Email"><div class="hp" aria-hidden="true"><input id="cr_hp" type="text" tabindex="-1" autocomplete="off"></div><button class="btn primary" id="cr_go" type="submit">Continue</button><div id="cr_err" role="alert"></div></form><p class="hint" id="cr_hint" style="margin:8px 0 0"></p></div>
+</div><div id="pi_section"></div></section>
+<footer>Rachel · sahira.pethalvoid.com · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> · <a href="/refund">Refunds</a> · <a href="mailto:yafizham@pethalvoid.com">yafizham@pethalvoid.com</a></footer></div>
+<script>
+const ID=false;/* English-only shop (27 Nov 2026) */const q=s=>document.querySelector(s);const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const S=ID?{eb:'Kredit Rachel',h1:'Paket kredit. <span class="hl">Kredit tidak pernah hangus.</span>',lead:'Bayar sekali, lalu pakai kredit untuk campuran video pendek dan carousel sesukamu. Tanpa langganan.',make:'Buat konten',lang:'🌐 EN',langHref:'/mulai/credits',mk:'/mulai/id#order',
+ costs:'Carousel 20 kredit · Video 50 kredit',hint:'Checkout kartu aman lewat Dodo Payments, ditagih dalam USD (Rupiah hanya perkiraan).',
+ wait:'Menunggu konfirmasi pembayaran…',waitSub:'Biasanya beberapa detik setelah bayar. Halaman ini otomatis diperbarui.',paid:'✓ {k} kredit sudah masuk',bal:'Saldo sekarang: {b} kredit',
+ wl:'Link dompet pribadimu',wlw:'Simpan link ini. Siapa pun yang punya link ini bisa memakai kreditmu. Kamu juga bisa masuk dengan email pembelian ({e}) kapan saja.',copy:'Salin',copied:'Tersalin ✓',use:'Pakai kredit sekarang →',
+ notpaid:'Pembayaran belum selesai atau dibatalkan.',retry:'Lanjutkan pembayaran',expired:'Checkout ini sudah tidak berlaku. Pilih paket lagi di bawah.',
+ wallet:'Dompet kredit',credits:'kredit',hist:'Riwayat',empty:'Belum ada transaksi.',signin:'Sudah punya kredit? <a href="/login?next=/mulai/id/kredit">Masuk dengan email</a> atau buka link dompet dari pembelianmu.',
+ forget:'Lupakan dompet di perangkat ini',logout:'Keluar',kinds:{purchase:'Beli paket',spend:'Dipakai untuk pesanan',refund:'Dikembalikan (pesanan gagal)',adjust:'Penyesuaian'},bad:'Link dompet tidak valid.',never:'Kredit tidak pernah hangus.'}
+:{eb:'Rachel credits',h1:'Credit packs. <span class="hl">Credits never expire.</span>',lead:'Pay once, then spend credits on any mix of short videos and carousels. No subscription, nothing renews.',make:'Create content',lang:'🇮🇩 ID',langHref:'/mulai/id/kredit',mk:'/mulai#order',
+ costs:'Carousel 20 credits · Video 50 credits',hint:'Secure card checkout by Dodo Payments, in USD.',
+ wait:'Waiting for payment confirmation…',waitSub:'Usually a few seconds after you pay. This page updates by itself.',paid:'✓ {k} credits added',bal:'Balance now: {b} credits',
+ wl:'Your private wallet link',wlw:'Keep this link safe: anyone with it can spend your credits. You can also sign in with your purchase email ({e}) anytime.',copy:'Copy',copied:'Copied ✓',use:'Use your credits now →',
+ notpaid:'Payment not completed or cancelled.',retry:'Continue payment',expired:'This checkout is no longer valid. Pick a pack again below.',
+ wallet:'Credit wallet',credits:'credits',hist:'History',empty:'No transactions yet.',signin:'Already have credits? <a href="/login?next=/mulai/credits">Sign in with your email</a> or open the wallet link from your purchase.',
+ forget:'Forget wallet on this device',logout:'Sign out',kinds:{purchase:'Pack purchase',spend:'Used for order',refund:'Returned (order failed)',adjust:'Adjustment'},bad:'That wallet link is not valid.',never:'Credits never expire.'};
+const fm=(s,o)=>s.replace(/\{(\w+)\}/g,(_,k)=>o[k]);
+if(ID){document.documentElement.lang='id';document.title='Kredit Rachel — paket mulai $9, kredit tidak pernah hangus'}
+q('#eb').textContent=S.eb;q('#h1').innerHTML=S.h1;q('#lead').textContent=S.lead;q('#nav_make').textContent=S.make;q('#nav_make').href=S.mk;q('#nav_lang').textContent=S.lang;q('#nav_lang').href=S.langHref+location.search;q('#cr_costs').textContent=S.costs;q('#cr_hint').textContent=S.hint;
+const P=new URLSearchParams(location.search);if(P.get('w')==='invalid')q('#wallet').innerHTML='<div class="card"><div class="err">'+S.bad+'</div></div>';
+const dt=n=>new Date(n*1000).toLocaleString(ID?'id-ID':'en-US',{dateStyle:'medium',timeStyle:'short'});
+async function wallet(){const r=await fetch('/api/shop/credits/me');if(!r.ok){if(!q('#wallet').innerHTML)q('#wallet').innerHTML='<div class="card"><p style="margin:0">'+S.signin+'</p></div>';return}const d=await r.json();
+ const rows=d.history.map(h=>'<tr><td>'+dt(h.created_at)+'<br><span class="muted">'+esc(S.kinds[h.kind]||h.kind)+(h.order_id?' · <a href="/order/'+encodeURIComponent(h.order_id)+'">'+esc(h.order_id)+'</a>':'')+'</span></td><td class="n '+(h.delta>0?'plus':'minus')+'">'+(h.delta>0?'+':'')+h.delta+'</td></tr>').join('');
+ q('#wallet').innerHTML='<section class="card"><span class="eyebrow">'+S.wallet+'</span><div class="big">'+d.balance+' '+S.credits+'</div><p class="muted" style="margin:4px 0">'+esc(d.email)+' · '+S.never+'</p><a class="btn primary" href="'+S.mk+'" style="margin:8px 0">'+S.use+'</a>'+
+ '<h3 style="margin-top:14px">'+S.hist+'</h3>'+(rows?'<table class="hist">'+rows+'</table>':'<p class="muted">'+S.empty+'</p>')+'<p style="margin-top:12px"><button class="linkbtn" id="forget">'+(d.via==='login'?S.logout:S.forget)+'</button></p></section>';
+ q('#forget').onclick=async()=>{await fetch(d.via==='login'?'/api/shop/auth/logout':'/api/shop/credits/forget',{method:'POST'});location.href=location.pathname}}
+async function purchase(id){let n=0;const box=q('#purchase');const pay=P.get('payment_id')||'';
+ while(n++<60){let d;try{d=await(await fetch('/api/shop/credits/purchase/'+encodeURIComponent(id)+(pay?'?payment_id='+encodeURIComponent(pay):''))).json()}catch(x){d=null}
+  if(!d||!d.ok){box.innerHTML='';wallet();return}
+  if(d.status==='paid'){box.innerHTML='<section class="card okbox"><h2 style="margin-top:0">'+fm(S.paid,{k:d.credits})+'</h2><p>'+fm(S.bal,{b:d.balance})+'</p><label><b>'+S.wl+'</b></label><div class="wl"><input id="wlink" readonly value="'+esc(d.wallet_url)+'"><button class="btn" id="wcopy" type="button">'+S.copy+'</button></div><p class="warn">'+fm(S.wlw,{e:esc(d.email)})+'</p><a class="btn primary" href="'+S.mk+'">'+S.use+'</a></section>';
+   q('#wcopy').onclick=()=>{const i=q('#wlink');i.select();try{navigator.clipboard.writeText(i.value)}catch(x){document.execCommand('copy')}q('#wcopy').textContent=S.copied};
+   try{if(!sessionStorage['crp_'+id]&&window.fbq){fbq('track','Purchase',{value:d.usd_cents/100,currency:'USD',content_name:'credits_'+d.pack_id},{eventID:'crp-'+id});sessionStorage['crp_'+id]=1}}catch(x){}
+   wallet();return}
+  if(d.status==='pending'&&!(P.get('status')||'').match(/fail|cancel/i)){box.innerHTML='<section class="card"><p><span class="spin"></span> <b>'+S.wait+'</b></p><p class="muted">'+S.waitSub+'</p></section>';await new Promise(r=>setTimeout(r,n<10?2500:6000));continue}
+  box.innerHTML='<section class="card"><div class="err">'+(d.status==='pending'?S.notpaid:S.expired)+'</div>'+(d.status==='pending'&&d.checkout_url?'<a class="btn primary" style="margin-top:10px" href="'+esc(d.checkout_url)+'">'+S.retry+'</a>':'')+'</section>';wallet();return}}
+const pid=P.get('p');if(pid&&/^CRD-\d{6}-[A-Z0-9]{6,12}$/.test(pid))purchase(pid);else wallet();
+</script>
+<!--CREDITS_JS:en-->
+</body></html>

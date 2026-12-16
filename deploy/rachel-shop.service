@@ -1,0 +1,18 @@
+[Unit]
+Description=RACHEL self-serve shop web (127.0.0.1:8105)
+After=network-online.target
+
+[Service]
+User=ubuntu
+WorkingDirectory=/home/ubuntu/rachel-shop
+Environment=SHOP_ENV_FILE=/home/ubuntu/rachel-shop/shop.env
+ExecStart=/home/ubuntu/rachel-shop/venv/bin/python app.py
+Restart=always
+RestartSec=3
+Slice=rachel-shop.slice
+MemoryMax=400M
+CPUQuota=60%
+Nice=5
+
+[Install]
+WantedBy=multi-user.target
