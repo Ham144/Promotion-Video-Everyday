@@ -36,7 +36,8 @@ PALETTE_STYLES = ['midnight', 'paper', 'brand_bold', 'duotone']
 BG_STYLES = ['blobs', 'grid', 'dots', 'rays']
 HOOK_STYLES = ['question', 'bold_claim', 'pain', 'number', 'pov']
 PACES = ['snappy', 'calm']
-LOOKS = ['device', 'bold', 'editorial']  # renderer layout/type/caption/transition systems (v3)
+LOOKS = ['v2']  # Motion v2 (16 Dec 2026): one premium system (src/rachel/v2); the v3 looks device/bold/editorial stay in the renderer for old specs
+LEGACY_LOOKS = ['device', 'bold', 'editorial']
 ICONS = ['check', 'link', 'play', 'chat', 'star', 'bolt', 'heart', 'clock', 'sparkle', 'qr', 'pin', 'bag', 'phone', 'leaf', 'gift', 'cal', 'wa']
 FOLLOW_CTA = re.compile(r'\b(follow|ikuti|simpan|save|subscribe|langganan|like|share|bagikan)\b', re.I)
 ABSTRACT_CLIP = re.compile(r'abstract|shapes?\b|ribbons?|particles?|geometric|swirl|flows? of|flowing lines|minimalist animation|motion graphic|'
@@ -730,7 +731,7 @@ def signature(spec):
     return {'types': [b.get('type') for b in beats], 'variants': sorted('%s:%s' % (b.get('type'), b.get('variant')) for b in beats),
             'palette': spec.get('palette_style'), 'background': spec.get('background'), 'hook_style': spec.get('hook_style'),
             'transitions': [b.get('transition') for b in beats], 'pace': spec.get('pace'), 'voice': spec.get('voice'),
-            'music': spec.get('music'), 'look': spec.get('look')}
+            'music': spec.get('music'), 'look': spec.get('look'), 'hook_arch': spec.get('hook_arch')}
 
 
 def recent_signatures(brand_key, n=5):
@@ -884,14 +885,17 @@ def visual_path(profile):
 
 
 def _icp_direction(profile):
-    """Creative direction for the dual-ICP workflows. Empty for legacy orders."""
+    """Creative direction for the dual-ICP workflows (Motion v2 designed scenes). Empty ICP -> common rules only."""
     ctx = (profile or {}).get('icp_context') or {}
     icp = ctx.get('icp')
     obj = ctx.get('objective') or ''
     path = visual_path(profile)
-    common = ('\nNATIVE VIDEO: look is native. Second 0 shows the real product, place, or UI. '
-              'Use one karaoke caption and at most one small fact pill. No icon X/check scenes, no stacked poster headlines, no follow/save CTA. '
-              'Each visual cut is about 2.5-2.8 seconds. A VO sentence longer than that is split later on word timestamps.')
+    common = ('\nDESIGNED VIDEO: premium motion graphics built ONLY from this business\'s real assets '
+              '(site UI parts, product photos, real copy, real prices). Frame 0 already moves and shows a real product, UI part or the real offer; never open on plain text over a background. '
+              'Every middle beat features at least one real asset (a UI card, button, product photo, pricing tier or pasted review), animated as its own piece. '
+              'Kinetic headlines are max 6 words and repeat the VO\'s key phrase; highlight exactly one word. '
+              'Do not use generic icon-only scenes (X / check / bolt tiles) when a real asset can show the same point. '
+              'Visual cuts land on music beats, about 1.5-2.8 seconds each. The CTA states the real next step (visit, shop, book, order) plus the real domain or contact, never follow/save.')
     if path == 'saas' or icp == 'saas':
         kind = {
             'showcase': 'Product demo: show the real interface and the task being done.',
@@ -901,14 +905,13 @@ def _icp_direction(profile):
             'authority': 'A clear point of view, still grounded in the real product.',
             'outreach': 'Value first, no hard sell.',
         }.get(obj, 'SaaS product demo or walkthrough.')
-        return (common + '\nICP A DIRECTION: %s Open on a real website or uploaded screenshot when SITE SCREENS are available. '
-                'Focal zoom may highlight the part the VO names. Do not invent UI, dashboards, metrics, or customer results. '
-                'If there is no screenshot, say the product visual is unavailable. Tone stays specific and anti-hype.' % kind)
+        return (common + '\nICP A DIRECTION: %s Show the real interface: assemble its real cards, buttons and screens, zoom into the part the VO names, and demo one real task with a cursor tap. '
+                'Use the real pricing tier when it exists. Never invent UI, dashboards, metrics or customer results; if there are no SITE SCREENS, build the beat from the real headline, feature names and price as kinetic type. '
+                'Tone is specific and anti-hype.' % kind)
     if path == 'local' or icp == 'local_ecom':
-        return (common + '\nICP B DIRECTION: native 9:16 promo. Open on a real product, place, or service photo when the PHOTO CATALOG has one. '
-                'Crop landscape photos to 9:16. Use a price, hours, or offer pill only when that fact is in the profile. '
-                'Review bubbles only from pasted customer reviews. CTA follows the offer (shop, book, order), never follow/save. '
-                'Do not fabricate reviews or customer identities.')
+        return (common + '\nICP B DIRECTION: open on a real product, place or service photo (cut out or cropped to 9:16) from the PHOTO CATALOG. '
+                'Show real products as a grid or hero, then the real price, hours or offer only when it is in the profile. '
+                'Review bubbles only from pasted customer reviews. The CTA follows the offer (shop, book, order). Never fabricate reviews, customers or numbers.')
     return common
 
 
@@ -1596,7 +1599,9 @@ def render_short(order, biz, ctx, idx, n, funnel, topic, m, llm_fn=None, log=Non
         if errs:
             log('motion spec %s; LLM spec errors seen: %s' % (source, '; '.join(errs[:8])), 'warn')
         json.dump(spec, open(spec_p, 'w'), ensure_ascii=False, indent=1)
-    if spec.get('look') not in LOOKS:
+    if spec.get('look') not in LOOKS and not MC.get('legacy_looks'):
+        spec['look'] = 'v2'
+    elif spec.get('look') not in LOOKS + LEGACY_LOOKS:
         spec['look'] = look_for(spec, recent, seed)
     json.dump(spec, open(spec_p, 'w'), ensure_ascii=False, indent=1)
     # --- optional Veo-lite clip, only for the footage beat it illustrates
@@ -1643,6 +1648,27 @@ def render_short(order, biz, ctx, idx, n, funnel, topic, m, llm_fn=None, log=Non
     # Nov 22 2026: profile motion_mode='explainer' (pethalvoid B2B edu) -> calm VO-cued renderer style, calm pacing
     explainer = p.get('motion_mode') == 'explainer'
     beats, offsets, total_f = timeline(spec, vo_meta['durs'], 'calm' if explainer else (spec.get('pace') or 'snappy'))
+    v2 = spec.get('look') == 'v2' and not explainer
+    music = music_offset = None
+    md = c.get('music_dir')
+    v2_meta = {}
+    if v2:
+        import motion_v2
+        # music first: cuts and element entrances snap to its beat grid
+        if md and os.path.isdir(md):
+            recent_tracks = [r.get('music') for r in recent if r.get('music')]
+            if p.get('content_language') == 'en':
+                recent_tracks += recent_en('music')[:int(c.get('music_recent_en_n', 6))]
+            music, music_offset = motion_v2.pick_music(md, seed, total_f / FPS, recent_tracks)
+        grid = motion_v2.beat_grid(music)
+        if music:
+            music_offset = motion_v2.align_offset(grid, music_offset)
+        gfr, gstrong = motion_v2.grid_frames(grid, music_offset or 0.0, total_f + 120)
+        beats, offsets, total_f, snap_stats = motion_v2.snap_cuts(beats, vo_meta['durs'], gfr, {k: v['min_frames'] for k, v in SCENES.items()})
+        if total_f > MAX_FRAMES:
+            beats, offsets, total_f = timeline(spec, vo_meta['durs'], spec.get('pace') or 'snappy')
+            snap_stats = {'snapped': 0, 'cuts': len(beats) - 1, 'note': 'over 45s after snapping'}
+        v2_meta = {'grid_frames': gfr, 'bpm': (grid or {}).get('bpm'), 'snap': snap_stats}
     deco_rng, prev = random.Random(seed + 11), None
     for b in beats:
         b['deco'] = deco_rng.choice([d for d in ('circle', 'band', 'ring', 'corner', 'none') if d != prev])
@@ -1674,6 +1700,58 @@ def render_short(order, biz, ctx, idx, n, funnel, topic, m, llm_fn=None, log=Non
     if spec.get('look') == 'native':
         for ph in photos:
             files['photos'].setdefault(ph['id'], ph['path'])
+    parts_props, cutouts, brand_style_v2 = [], {}, None
+    if v2:
+        import motion_v2
+        site_url = site_url_for(biz)
+        cap = motion_v2.site_parts(site_url, ctx['wd'], log) if site_url else {}
+        for key in ('d_hero', 'm_hero', 'm_s1'):
+            sm = site_meta.get(key)
+            if sm and len(files['photos']) < 11:
+                files['photos'][sm['id']] = sm['path']
+                site_props[key] = {'id': sm['id'], 'w': sm['w'], 'h': sm['h']}
+        if visual_path(p) == 'local':
+            for ph in photos:
+                if ph['id'] in files['photos'] and len(files['photos']) < 11:
+                    cp = motion_v2.cutout(ph['path'], os.path.join(workdir, 'cutouts'))
+                    if cp:
+                        cid = ('cut_' + ph['id'])[:20]
+                        files['photos'][cid] = cp
+                        cutouts[ph['id']] = cid
+        for pid, part in motion_v2.pick_parts(cap, max(0, 12 - len(files['photos']))):
+            files['photos'][pid] = part['path']
+            parts_props.append({'id': pid, 'kind': part['kind'], 'w': part['pw'], 'h': part['ph'], 'text': _s(part.get('text'))[:120],
+                                'radius': part.get('radius') or 0})
+        brand_style_v2 = motion_v2.brand_style(cap, palette, visual_path(p))
+        brand_style_v2['headline'] = _s(((cap or {}).get('brand') or {}).get('headline'))[:120]
+        # hook archetype + which parts each scene animates
+        visual_parts = [x['id'] for x in parts_props if x['kind'] in ('shot', 'card', 'price', 'review')]
+        recent_arch = [r.get('hook_arch') for r in recent if r.get('hook_arch')]
+        n_photos = len([1 for b in beats if b['type'] == 'showcase' for _ in b.get('photos') or []])
+        arch = motion_v2.pick_hook(visual_path(p), bool(site_props.get('d_hero') or site_props.get('m_hero')), n_photos, len(visual_parts), recent_arch, rng)
+        beats[0]['arch'] = arch
+        beats[0]['typed'] = site_host_for = re.sub(r'^https?://(www\.)?', '', site_url or '').split('/')[0][:32]
+        hero_photo = next((pid for b in beats if b['type'] == 'showcase' for pid in b.get('photos') or []), None)
+        beats[0]['parts'] = (visual_parts[:3] if visual_path(p) == 'saas' else []) or ([hero_photo] if hero_photo else visual_parts[:2])
+        if hero_photo and hero_photo not in files['photos']:
+            ph = next((x for x in photos if x['id'] == hero_photo), None)
+            if ph:
+                files['photos'][hero_photo] = ph['path']
+        if arch == 'deck':
+            beats[0]['parts'] = [pid for b in beats if b['type'] == 'showcase' for pid in b.get('photos') or []][:4]
+            for pid in beats[0]['parts']:
+                ph = next((x for x in photos if x['id'] == pid), None)
+                if ph:
+                    files['photos'].setdefault(pid, ph['path'])
+        rest = [x for x in visual_parts if x not in beats[0]['parts']] or visual_parts
+        for b in beats:
+            if b['type'] == 'website':
+                b['parts'] = rest[:3]
+            elif b['type'] in ('benefits', 'problem', 'statement', 'stat', 'quote', 'before_after') and rest:
+                b['backdrop'] = rest[(beats.index(b)) % len(rest)]
+        motion_v2.fix_cta(beats, _s(p.get('business_name')), site_host_for)
+        motion_v2.add_cues(beats, v2_meta.get('grid_frames') or [])
+        spec['hook_arch'] = arch
     clip_frames = None
     if os.path.isfile(clip_src) and any(b['type'] == 'footage' for b in beats):
         files['clip'] = clip_src
@@ -1688,6 +1766,8 @@ def render_short(order, biz, ctx, idx, n, funnel, topic, m, llm_fn=None, log=Non
              'visualPath': visual_path(p)}
     if explainer:
         props['mode'] = 'explainer'
+    if v2:
+        props.update({'look': 'v2', 'parts': parts_props, 'cutouts': cutouts, 'brandStyle': brand_style_v2, 'siteMeta': site_props})
     silent = os.path.join(workdir, 'motion_visual.mp4')
     t0 = time.monotonic()
     res = render_remote(props, files, silent, int(MC.get('render_timeout_s', 600)))
@@ -1733,17 +1813,32 @@ def render_short(order, biz, ctx, idx, n, funnel, topic, m, llm_fn=None, log=Non
     sfx = ensure_sfx()
     events = [(sfx['whoosh'], b_from - 3, 0.35) for b_from in [sum(x['frames'] for x in beats[:i]) for i in range(1, len(beats))]]
     events.append((sfx['pop'], sum(x['frames'] for x in beats[:-1]) + 10, 0.35))
-    music, music_offset, md = None, 0.0, c.get('music_dir')
+    if v2:
+        import motion_v2
+        s2 = motion_v2.ensure_sfx_v2(SFX_DIR)
+        if len(s2) == len(motion_v2.SFX_V2):
+            events = motion_v2.sfx_events(beats, s2)
+    if not v2:
+        music, music_offset = None, 0.0
     if md and os.path.isdir(md):
         recent_tracks = [r.get('music') for r in recent if r.get('music')]
         en_render = p.get('content_language') == 'en'
         if en_render:  # English renders: avoid tracks used by the last N English videos of ANY brand
             recent_tracks += recent_en('music')[:int(c.get('music_recent_en_n', 6))]
-        music, music_offset = gen.pick_music(oid, idx, funnel, md, total_f / FPS, recent_tracks)
+        if not v2:
+            music, music_offset = gen.pick_music(oid, idx, funnel, md, total_f / FPS, recent_tracks)
         if en_render and music:
             remember_en('music', os.path.relpath(music, md))
             remember_en('voice', spec.get('voice'))
     mix_audio(silent, final, vo_meta['paths'], offsets, total_f, music, music_offset, events, V.get('threads', 2))
+    quality = None
+    if v2:
+        try:
+            import videoqc, motion_v2
+            quality = videoqc.quality_bar(final, beats, props, motion_v2.beat_alignment(beats, v2_meta.get('grid_frames') or []))
+            log('motion v2 quality bar: %s %s' % ('ok' if quality['ok'] else 'FAIL', '; '.join(quality['fails'])), 'info' if quality['ok'] else 'warn')
+        except Exception as e:
+            log('quality bar skipped: %s' % type(e).__name__, 'warn')
     spec['music'] = os.path.relpath(music, md) if music else None
     remember(bkey, ref, spec)
     json.dump(spec, open(spec_p, 'w'), ensure_ascii=False, indent=1)
@@ -1755,7 +1850,7 @@ def render_short(order, biz, ctx, idx, n, funnel, topic, m, llm_fn=None, log=Non
               'palette': spec.get('palette_style'), 'render_secs': render_secs, 'motion_secs': round(time.monotonic() - t_start, 1),
               'qc': ({k: qc.get(k) for k in ('ok', 'fail_beats', 'longest_hold', 'holds', 'blank', 'rerendered', 'first_fail_beats', 'fixes', 'error')} if qc else None),
               'site_screens': sorted(site_meta), 'mode': props.get('mode'),
-              'vo_timing': 'aligned' if any(vo_meta.get('aligns') or []) else 'estimated'}
+              'vo_timing': 'aligned' if any(vo_meta.get('aligns') or []) else 'estimated', 'quality': quality, 'look': props.get('look')}
     json.dump(result, open(meta_p, 'w'), ensure_ascii=False)
     log('motion short done %.1fs video, render %.1fs, scenes %s' % (total_f / FPS, render_secs, ','.join(result['scenes'])))
     return result

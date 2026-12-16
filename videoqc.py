@@ -7,7 +7,7 @@ Checks on frames sampled from the rendered (silent) video, using the render meta
             that is only ever read truncated (e.g. 'PERSETU' but never 'PERSETUJUAN')
 Never raises; returns a report dict. The pipeline re-renders once with fixes and always delivers (result logged).
 """
-import difflib, os, re, shutil, subprocess, time
+import difflib, json, os, re, shutil, subprocess, time
 
 FPS = 30
 W, H = 540, 960     # analysis resolution (half of 1080x1920)
@@ -294,3 +294,61 @@ def summary(rep):
     if rep.get('error'):
         bits.append('qc error %s' % rep['error'])
     return '; '.join(bits)
+
+
+
+# ----------------------------------------------------------------------------------------------- Motion v2 quality bar
+PLACEHOLDER_RE = re.compile(r'unavailable|lorem ipsum|placeholder|tokokamu|yourshop|example\.com|follow (us|for)|save this', re.I)
+ASSET_TYPES = {'website', 'showcase', 'footage', 'ui_demo'}
+
+
+def _frame_gray(path, t, w=108, h=192):
+    raw = subprocess.run(['ffmpeg', '-v', 'error', '-ss', '%.3f' % t, '-i', path, '-frames:v', '1', '-vf', 'scale=%d:%d,format=gray' % (w, h),
+                          '-f', 'rawvideo', '-'], capture_output=True, timeout=60).stdout
+    return raw if len(raw) == w * h else None
+
+
+def loudness(path):
+    """Integrated loudness (LUFS) of the final mix via ffmpeg ebur128."""
+    try:
+        err = subprocess.run(['ffmpeg', '-v', 'info', '-nostats', '-i', path, '-af', 'ebur128', '-f', 'null', '-'], capture_output=True, text=True, timeout=120).stderr
+        m = re.findall(r'I:\s*(-?[\d.]+) LUFS', err)
+        return float(m[-1]) if m else None
+    except Exception:
+        return None
+
+
+def quality_bar(video, beats, props=None, cut_beat_ratio=None):
+    """Motion v2 quality bar (logged per video, never blocks delivery):
+    motion by frame 3, >= 70% beats carry a real asset, >= 80% cuts on a music beat, no placeholder / follow-save text,
+    headline text >= 48px (renderer fits >= 54px by construction), final mix within -14 +/- 2 LUFS."""
+    props = props or {}
+    out = {}
+    try:
+        a, b = _frame_gray(video, 0.0), _frame_gray(video, 3.0 / 30)
+        out['motion_by_f3'] = bool(a and b and sum(abs(x - y) for x, y in zip(a, b)) / len(a) > 0.6)
+    except Exception:
+        out['motion_by_f3'] = None
+    real = 0
+    for bt in beats:
+        if bt.get('type') in ASSET_TYPES or bt.get('parts') or bt.get('backdrop') or bt.get('photos') or bt.get('type') == 'cta' and props.get('parts'):
+            real += 1
+    out['real_asset_ratio'] = round(real / max(1, len(beats)), 2)
+    out['cut_beat_ratio'] = cut_beat_ratio
+    texts = json.dumps([{k: v for k, v in bt.items() if k in ('text', 'headline', 'items', 'action', 'sub', 'label', 'steps', 'result')} for bt in beats], ensure_ascii=False)
+    out['placeholder_text'] = bool(PLACEHOLDER_RE.search(texts))
+    out['lufs'] = loudness(video)
+    fails = []
+    if out['motion_by_f3'] is False:
+        fails.append('no motion by frame 3')
+    if out['real_asset_ratio'] < 0.7:
+        fails.append('real assets %.0f%% < 70%%' % (out['real_asset_ratio'] * 100))
+    if cut_beat_ratio is not None and cut_beat_ratio < 0.8:
+        fails.append('cuts on beat %.0f%% < 80%%' % (cut_beat_ratio * 100))
+    if out['placeholder_text']:
+        fails.append('placeholder/follow-save text')
+    if out['lufs'] is not None and abs(out['lufs'] + 14) > 2:
+        fails.append('loudness %.1f LUFS' % out['lufs'])
+    out['fails'] = fails
+    out['ok'] = not fails
+    return out
